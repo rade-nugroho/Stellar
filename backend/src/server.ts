@@ -840,11 +840,18 @@ const types: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
   ".woff2": "font/woff2", ".png": "image/png", ".webmanifest": "application/manifest+json", ".ttl": "text/turtle; charset=utf-8",
 };
-/** For search engines, which want whole addresses. The dashboard asks them itself to leave it out. */
+/** For search engines, which want whole addresses, and for people who found a flaw. The dashboard asks search engines itself to leave it out. */
 const listed: Record<string, (site: string) => [type: string, text: string]> = {
   "/robots.txt": (site) => ["text/plain; charset=utf-8", `User-agent: *\nDisallow: /api/\nSitemap: ${site}/sitemap.xml\n`],
   "/sitemap.xml": (site) => ["application/xml", `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${site}/</loc></url><url><loc>${site}/docs</loc></url></urlset>
+`],
+  // RFC 9116. After "Expires" nobody should trust it, so look at it again before then.
+  "/.well-known/security.txt": (site) => ["text/plain; charset=utf-8", `Contact: https://github.com/rade-nugroho/tyche/security/advisories/new
+Expires: 2027-12-01T00:00:00Z
+Policy: https://github.com/rade-nugroho/tyche/blob/main/SECURITY.md
+Canonical: ${site}/.well-known/security.txt
+Preferred-Languages: en, id
 `],
 };
 /** Built files by path, compressed. Their names change with their content. */

@@ -58,6 +58,40 @@ Where this project stands against the [Trust Services Criteria](https://www.aicp
 | Right amounts (PI1) | Proofs of the contract, and limits that it enforces | |
 | Company, people, training (CC1, CC2, CC5) | | Everything. These are not in a repository |
 
+## The Onchain Security Framework
+
+[QuillAudits' framework](https://www.quillaudits.com/onchain-security-framework) is made for teams that run a protocol. We compared the project with it on 2026-12-25. Of its 215 requirements it calls 19 critical, and **10 of those are not met**:
+
+| Critical requirement | State | Why |
+|---|---|---|
+| An independent firm reviews the code (PS-2.1), in the version that is deployed (PS-2.3) | **Not met** | Only AI reviewers looked at it |
+| Several keys are needed (GV-4.4, GV-4.7), and nobody moves the funds alone (OP-5.1, OP-5.6) | **Not met** | One key is the owner |
+| Keys that sign are never in plain text (IN-3.2) | **Not met** | The agent's key and the fee payer's are in a file on the server that only its user can read |
+| Nobody goes around a review (SC-3.2) or approves their own change (SC-3.3) | **Not met** | No review is required |
+| Signers use hardware wallets (OP-2.1) | **Not met** | The owner's key is in the system's keychain |
+| What comes from outside has a maximum age, checked on-chain (DP-3.1) | Partly | Signed orders run out on-chain. The age of another chain's block is checked by the server, because the contract can't see it |
+| No admin goes around the rules of `main` (SC-2.3) | Partly | The rule has no exceptions, but an admin can change the rule |
+| The key that withdraws is apart from the one that works, in a multisig or in hardware (OP-7.4) | Partly | It is apart and never on the server, but in a keychain |
+| No single failure outside drains the money (DP-4.1) | Met | [Worst case for each part](../SECURITY.md#who-can-do-what). Circle can still freeze it |
+| No keys that sign in environment variables (IN-3.3) or in the repository (IN-3.4) | Met | `SUPABASE_SERVICE_KEY` is a variable. It opens the dashboard and moves no money out of the treasury |
+| Orders are checked in a second place before signing (OP-2.2) | Met with the signer app | It reads the bytes itself, and the owner fills in part of the address |
+| A multisig holds the right to upgrade (GV-2.2) | Does not apply | The contracts can't be upgraded |
+| Prices may not jump (DP-2.3) | Does not apply | No limit or transfer uses a price |
+
+### Which cryptography is used
+
+The framework asks for this list. The versions are in the lock files.
+
+| For | Algorithm | Falls to a quantum computer |
+|---|---|---|
+| Orders by the owner and the agent, signing in with the owner's key | ML-DSA-65 | No, as far as known |
+| Public keys in the contracts, session tokens | SHA-256 | No |
+| Passwords | scrypt, or what Supabase uses for a team | No |
+| The account that pays the fees | Ed25519 | Yes. It has no rights in the treasury |
+| Signing in with a Stellar wallet | Ed25519 | Yes. It moves no money out of the treasury |
+| Wallets on other chains | secp256k1, and Ed25519 on Solana | Yes, with what they hold |
+| Circle's messages, Stellar's validators | Theirs | Yes, and not in our hands |
+
 ## The activity file
 
 `.local/<network>-activity.jsonl` has one line for each sign-in, each change and each request that people make, also the ones that failed. It names people by their id in Supabase, and the owner's key or the only account by that. There are no passwords, codes, links or signatures in it. When an address has used up its free tries at a password, that address is written down. At one megabyte the file becomes `.old`, and the one before that is deleted.
@@ -85,4 +119,7 @@ In the order in which they matter. Whoever takes one writes a name and a date ne
 | A second factor for signing in | The project | |
 | Whom to tell when personal data leaks, and how to reach whoever runs the server | Whoever runs the server | |
 | A script that takes the purse's money back without a server | The project | |
+| A second server to ask for each chain, for when the first is stuck or wrong | The project | |
+| More than one key for the owner, or a waiting time for large withdrawals, before any real money | The project | |
+| The agent's key somewhere else than in a plain file, before any real money | The project | |
 | An audit by professionals, before any real money | The project | |

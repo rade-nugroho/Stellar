@@ -117,7 +117,7 @@ What it does not protect against: someone who controls the server or its files, 
 - **Withdrawing everything takes what is there when it lands.** If you sign it twice, the second one also sends what came in since.
 - **An allowance you give Circle's bridge by hand stops the agent** until it is used or runs out.
 - **One key is the owner.** There is no multisig, no waiting time for large withdrawals or new limits, and no second recovery key.
-- **The agent believes one server per chain and Circle's API.** It reads the newest block, five blocks back on Ethereum, ten on Polygon and the last final one on Solana. A wrong answer makes it send too much or nothing, inside the limits. No limit uses a price.
+- **The agent believes one server per chain and Circle's API.** It reads the newest block, five blocks back on Ethereum, ten on Polygon and the last final one on Solana. When that block is more than ten minutes old, it sends nothing there. A wrong answer makes it send too much or nothing, inside the limits. No limit uses a price.
 - **All wallets share the limits.** Someone with the agent's key can send everything they allow to one of them, and leave the others empty. An approval counts for one address on one chain, also when you own the same address elsewhere.
 - **A wallet that you take out of the settings stays approved** until you remove it. The dashboard lists such wallets under Rules. Money that was on its way still arrives there.
 - **Two older treasuries on testnet have no `withdraw_all`** ([README](README.md#on-stellar)). Freeze them, then withdraw the balance with a plain transfer. A contract can't be upgraded: a fix needs a new treasury.

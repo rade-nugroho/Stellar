@@ -358,8 +358,8 @@ test("money counts as arrived when Base itself says so", async () => {
     if (req.url!.includes("mixed")) return reply({ messages: [{ message: from(stranger, other), forwardState: "FAILED" }, sent] });
     if (req.url!.startsWith("/v2")) return reply({ messages: [sent] });
     const { method, params } = JSON.parse(body);
+    if (method === "eth_getBlockByNumber") return reply({ result: { number: block, timestamp: "0xffffffff" } });
     asked.push(params);
-    if (method === "eth_blockNumber") return reply({ result: block });
     // Circle's contract counts the empty nonce as used.
     const answer = params[0].data.endsWith(none) || params[0].data.endsWith(other) ? 1 : params[0].data.endsWith(nonce) ? Number(minted) : 5_000_000;
     reply({ result: "0x" + answer.toString(16).padStart(64, "0") });
@@ -387,7 +387,7 @@ test("money counts as arrived when Base itself says so", async () => {
   // Another of Base's servers, which has not seen that delivery yet.
   block = "0xf";
   await read("a");
-  assert.ok(asked.filter((p) => p.length).every((p) => p[1] === "0x10"), "every answer is from one block, and never from an earlier one");
+  assert.ok(asked.every((p) => p[1] === "0x10"), "every answer is from one block, and never from an earlier one");
 });
 
 test("says who did not answer, and why", async () => {

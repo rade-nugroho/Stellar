@@ -75,7 +75,7 @@ async function world(o: Options = {}) {
     }),
   };
   const evm = (balance: bigint, canHang = false) => json(({ id, method }) => canHang && w.isHanging ? undefined
-    : { jsonrpc: "2.0", id, result: method === "eth_blockNumber" ? "0x100" : `0x${balance.toString(16).padStart(64, "0")}` });
+    : { jsonrpc: "2.0", id, result: method === "eth_getBlockByNumber" ? { number: "0x100", timestamp: "0xffffffff" } : `0x${balance.toString(16).padStart(64, "0")}` });
   const servers = [
     json(({ id, method, params }) => ({ jsonrpc: "2.0", id, result: methods[method](params) })),
     evm(o.base ?? 100_000_000n), evm(o.ethereum ?? 100_000_000n, true),

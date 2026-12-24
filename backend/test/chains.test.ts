@@ -148,6 +148,7 @@ async function outside(answer: (path: string, body: any) => unknown) {
   config.circle.iris = url;
   for (const { domain } of CHAINS) config.rpc[domain] = `${url}/chain/${domain}`;
 }
+const block = (ageMs = 0) => ({ number: "0x64", timestamp: `0x${Math.floor((Date.now() - ageMs) / 1000).toString(16)}` });
 const u32 = (n: number) => n.toString(16).padStart(8, "0");
 /** Circle's MessageV2 with a BurnMessageV2 inside, as far as it matters here. */
 const message = (m: { from?: number; to: number; nonce: string; recipient: string; sender: string }) =>
@@ -169,7 +170,7 @@ test("a message is matched to its chain, its wallet and our own burn", async () 
   let used = ["a1", "a2", "a3", "a4"];
   await outside((path, body) => {
     if (path.startsWith("/v2/messages/27")) return { messages };
-    if (body.method === "eth_blockNumber") return { result: "0x64" };
+    if (body.method === "eth_getBlockByNumber") return { result: block() };
     const data: string = body.params[0].data;
     const answer = data.startsWith("0x70a08231") ? 7_000_000 : used.some((u) => data.endsWith(n(u))) ? 1 : 0;
     return { result: `0x${answer.toString(16).padStart(64, "0")}` };
@@ -185,7 +186,7 @@ test("a message is matched to its chain, its wallet and our own burn", async () 
 test("a chain that can lose its last blocks is read a few blocks back", async () => {
   const asked: string[] = [];
   await outside((_path, body) => {
-    if (body.method === "eth_blockNumber") return { result: "0x64" };
+    if (body.method === "eth_getBlockByNumber") return { result: block() };
     asked.push(body.params[1]);
     return { result: `0x${"0".repeat(64)}` };
   });
@@ -209,17 +210,22 @@ test("Solana: balance, arrival and a missing token account", async () => {
     data[108] = over.state ?? 1;
     return { data: [data.toString("base64"), "base64"], owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" };
   };
-  let there: unknown[] = [account(), null], slot = 7;
+  let there: unknown[] = [account(), null], slot = 7, ageMs = 0;
+  const clock = () => {
+    const data = Buffer.alloc(40);
+    data.writeBigInt64LE(BigInt(Math.floor((Date.now() - ageMs) / 1000)), 32);
+    return { data: [data.toString("base64"), "base64"], owner: "Sysvar1111111111111111111111111111111111111" };
+  };
   const asked: any[] = [];
   await outside((path, body) => {
     if (path.startsWith("/v2/messages/27")) return { messages: [{ message: message({ to: 5, nonce, recipient, sender: own }), forwardState: "PENDING" }] };
     asked.push(body);
-    return { result: { context: { slot: slot++ }, value: there } };
+    return { result: { context: { slot: slot++ }, value: [...there, clock()] } };
   });
   const read = () => circleRemote.read(SOLANA, wallet, [{ hash: "s", recipient }], treasury);
   assert.deepEqual(await read(), { balance: 123_456_780n, minted: [], undelivered: [] });
   assert.equal(asked.length, 1, "balance and arrival are from one moment");
-  assert.deepEqual(asked[0].params, [[wallet.account, pda(SOLANA.transmitter, "used_nonce", fromHex(nonce))], { encoding: "base64", commitment: "finalized", minContextSlot: 0 }]);
+  assert.deepEqual(asked[0].params, [[wallet.account, pda(SOLANA.transmitter, "used_nonce", fromHex(nonce)), "SysvarC1ock11111111111111111111111111111111"], { encoding: "base64", commitment: "finalized", minContextSlot: 0 }]);
   there = [account(), { data: ["", "base64"] }];
   assert.deepEqual((await read()).minted, ["s"]);
   assert.equal(asked[1].params[1].minContextSlot, 7, "a server that is behind must not answer");
@@ -230,6 +236,31 @@ test("Solana: balance, arrival and a missing token account", async () => {
     assert.match(trouble!, /USDC token account/);
     assert.equal(balance, 0n);
   }
+  const { local } = config;
+  after(() => { config.local = local; });
+  config.local = false;
+  there = [account(), null];
+  assert.equal((await read()).balance, 123_456_780n);
+  ageMs = 11 * 60_000;
+  await assert.rejects(read(), /Solana.*11 minutes old/);
+});
+
+test("a server that is stuck on an old block is not believed", async () => {
+  let ageMs = 9 * 60_000;
+  const asked: string[] = [];
+  await outside((_path, body) => {
+    asked.push(body.method);
+    return { result: body.method === "eth_getBlockByNumber" ? block(ageMs) : `0x${"0".repeat(64)}` };
+  });
+  const { local } = config;
+  after(() => { config.local = local; });
+  config.local = false;
+  const read = () => circleRemote.read(BASE, at(BASE, EVM), [], treasury);
+  assert.equal((await read()).balance, 0n);
+  asked.length = 0;
+  ageMs = 11 * 60_000;
+  await assert.rejects(read(), /Base.*11 minutes old/);
+  assert.deepEqual(asked, ["eth_getBlockByNumber"], "its balance is not even asked for");
 });
 
 test("asks Circle for the fee of the right chain", async () => {
