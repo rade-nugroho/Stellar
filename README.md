@@ -146,8 +146,7 @@ The landing page explains the product. **Open dashboard** leads to the app.
 2. **Create the treasury** by connecting the [signer app](#the-signer-app) to `http://127.0.0.1:4000`, with the same name and password. For a quick demo, the page can make a key in the browser instead.
 3. **Approve the wallets** on Base and Ethereum on the page, then in the signer app. The agent sends its first transfers within seconds.
 4. **Spend 40 USDC**, twice, to pull a wallet under its floor and watch the agent refill it.
-
-4. **Open Agent's purse** in the menu to let the agent buy something: create the purse, fund it, approve the test shop and choose **Bridge fee**. The other two buttons show a payment over the limit and one to a payee you did not approve. Both are refused.
+5. **Open Agent's purse** in the menu to let the agent buy something: create the purse, fund it, approve the test shop and choose **Bridge fee**. The other two buttons show a payment over the limit and one to a payee you did not approve. Both are refused.
 
 [A recording](document/demo/local-demo.mp4) of under two minutes shows the agent refill a wallet, stop at the owner's limit and go on after the owner has signed. The steps are in the [demo flow](document/product.md#demo-flow).
 
