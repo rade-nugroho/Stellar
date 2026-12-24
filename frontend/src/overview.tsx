@@ -37,12 +37,12 @@ export function Overview() {
       <Balances hasActions={next !== "fund"} />
       {/* Less than 1 USDC is mostly bridge fees, and matters only when it stops the refills. After a theft it was not the owner. */}
       {canAct && !alarm(state) && shouldPromptSpent(state, gone, blockedBy(state) === OUTSIDE) && <Spent />}
-      <Accountant />
-      <BalanceChart />
       <div className="pair">
         <Agent />
         <Limits />
       </div>
+      <BalanceChart />
+      <Accountant />
       <Transfers />
     </VStack>
   );
@@ -54,7 +54,7 @@ function Next({ step }: { step: "approve" | "fund" }) {
   const isNew = !state.transfers.length;
   const waiting = state.wallets.filter((w) => !w.approved);
   return (
-    <Card padding={5}>
+    <Card padding={6}>
       <VStack gap={5}>
         {isNew && (
           <Stepper activeStep={step === "approve" ? 1 : 2} label="Setting up your treasury">
@@ -99,7 +99,7 @@ function Spent() {
   const { state, gone } = useTreasury();
   const stopped = blockedBy(state) === OUTSIDE;
   return (
-    <Card padding={5}>
+    <Card padding={6}>
       <HStack justify="between" align="center" gap={4} wrap="wrap">
         <VStack gap={1} className="spent">
           <Heading level={2}>
@@ -150,7 +150,7 @@ function Balances({ hasActions }: { hasActions: boolean }) {
       <VStack gap={1} className="base">
         <Heading level={4} accessibilityLevel={2} color="secondary" weight="normal">{several ? "Your wallets" : `Your wallet on ${only.name}`}</Heading>
         <Balance value={known ? amount(remote) : null} />
-        {known && <Local value={remote} />}
+        {known && <div className="worth"><Local value={remote} /></div>}
         <About>{note}</About>
         {several && (
           <ul className="wallets">
@@ -184,9 +184,9 @@ function Agent() {
   const { state, gone, refresh } = useTreasury();
   const { busy, act, trouble } = useAct(refresh);
   const { says, next, blocked } = agentNews(state);
-  const { ai, wallets, transfers: [last] } = state;
+  const { wallets, transfers: [last] } = state;
   return (
-    <Card padding={5}>
+    <Card padding={6}>
       <VStack gap={4} hAlign="start">
         <Heading level={2}>Agent</Heading>
         <Text as="p" display="block" type="large" weight="medium" role="status">{says}</Text>
@@ -197,25 +197,12 @@ function Agent() {
           <MetadataListItem label="Next refill">
             <Text>{next}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Refill rule">
-            <VStack>
-              {wallets.map((w) => (
-                <Text key={w.domain}>{wallets.length > 1 && `${w.name}: `}Below {amount(units(w.floor))}, back up to {usd(units(w.target))}</Text>
-              ))}
-            </VStack>
-          </MetadataListItem>
-          <MetadataListItem label="Amount set by">
-            <VStack>
-              <Text>{ai ?? "A fixed rule"}, inside your limits</Text>
-              {ai && <Text type="supporting" color="secondary">{aiNews(state)}</Text>}
-            </VStack>
-          </MetadataListItem>
         </MetadataList>
         {blocked?.startsWith("a key") && <Button label="Change the agent's key" href="#access" />}
         {blocked?.includes("limit") && (blocked !== OUTSIDE
           ? <Button label="Change limits" href="#rules" />
           : !gone && <Button label="Record spent money" href="#funds/record" />)}
-        {state.network === "local" && wallets.map((w) => {
+        {state.network === "local" && <HStack gap={2} wrap="wrap">{wallets.map((w) => {
           const canSpend = units(w.balance) >= 400_000_000n;
           return (w.approved || canSpend) && (
             <Button
@@ -227,7 +214,7 @@ function Agent() {
               onClick={() => act(() => api("demo/spend", { domain: w.domain, amount: 40 }), `Spent 40 USDC from the ${w.name} wallet.`)}
             />
           );
-        })}
+        })}</HStack>}
         {trouble}
       </VStack>
     </Card>
@@ -236,12 +223,13 @@ function Agent() {
 
 function Limits() {
   const { state } = useTreasury();
+  const { ai, wallets } = state;
   const { policy, usage } = state.status;
   const exposure = units(usage.exposure), held = inWallets(state), remote = held ?? 0n;
   const there = remote < exposure ? remote : exposure;
   const place = state.wallets.length === 1 ? `on ${state.wallets[0].name}` : "in your wallets";
   return (
-    <Card padding={5}>
+    <Card padding={6}>
       <VStack gap={4}>
         <HStack justify="between" align="center" gap={2} wrap="wrap">
           <Heading level={2}>Agent limits, in USDC</Heading>
@@ -257,6 +245,21 @@ function Limits() {
             : `${there === exposure ? `All of it is ${place}.` : `${amount(there)} of it is ${place}. ${amount(exposure - there)} is spent or on its way.`}${exposure >= units(policy.max_exposure) ? ` Spending stays counted here until you record it.` : ""}`}
           isGold
         />
+        <MetadataList label={{ position: "start", width: "7rem" }}>
+          <MetadataListItem label="Refill rule">
+            <VStack>
+              {wallets.map((w) => (
+                <Text key={w.domain}>{wallets.length > 1 && `${w.name}: `}{wallets.length > 1 ? "below" : "Below"} {amount(units(w.floor))}, up to {amount(units(w.target))}</Text>
+              ))}
+            </VStack>
+          </MetadataListItem>
+          <MetadataListItem label="Amount set by">
+            <VStack>
+              <Text>{ai ?? "A fixed rule"}, inside your limits</Text>
+              {ai && <Text type="supporting" color="secondary">{aiNews(state)}</Text>}
+            </VStack>
+          </MetadataListItem>
+        </MetadataList>
       </VStack>
     </Card>
   );
@@ -329,14 +332,14 @@ export const Tx = ({ hash, isSmall }: { hash: string; isSmall?: boolean }) => {
   const type = isSmall ? "supporting" : "body";
   const short = `${hash.slice(0, 6)}…${hash.slice(-6)}`;
   return useTreasury().state.network === "testnet"
-    ? <Link href={`https://stellar.expert/explorer/testnet/tx/${hash}`} type={type} isExternalLink hasUnderline>{short}</Link>
-    : <Text type={type} color="secondary">{short}</Text>;
+    ? <Link href={`https://stellar.expert/explorer/testnet/tx/${hash}`} type={type} isExternalLink hasUnderline className="hash">{short}</Link>
+    : <Text type={type} color="secondary" className="hash">{short}</Text>;
 };
 
 const COLUMNS: TableColumn<Transfer>[] = [
   { key: "amount", header: "Amount", renderCell: (t) => <Text weight="semibold" hasTabularNumbers>{usd(units(t.amount))}</Text> },
-  { key: "status", header: "Status", renderCell: (t) => <Status of={t} /> },
-  { key: "why", header: "Reason", width: proportional(2), renderCell: (t) => <Text color="secondary">{why(t)}</Text> },
+  { key: "status", header: "Status", width: proportional(1.3), renderCell: (t) => <Status of={t} /> },
+  { key: "why", header: "Reason", width: proportional(2.4), renderCell: (t) => <Text color="secondary">{why(t)}</Text> },
   { key: "at", header: "Time", width: proportional(0.9), renderCell: (t) => <When at={t.at} /> },
   { key: "hash", header: "Transaction", renderCell: (t) => <Tx hash={t.hash} /> },
 ];
@@ -346,7 +349,7 @@ function Transfers() {
   const { transfers, wallets } = state;
   const where = wallets.length === 1 && transfers.every((t) => t.domain === wallets[0].domain) ? ` to ${wallets[0].name}` : "";
   return (
-    <Card padding={5}><VStack gap={3}>
+    <Card padding={6}><VStack gap={3}>
       {/* The server sends the last 20. */}
       <Heading level={2}>{transfers.length < 20 ? "Transfers" : "Last 20 transfers"}{where}</Heading>
       {!transfers.length ? (
