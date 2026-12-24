@@ -30,7 +30,7 @@ export function Team() {
     <Group title="Team" about={
       <About>
         Everyone here signs in with their own password. Admins can ask the owner for changes and invite people. Viewers
-        only look. Neither can move money.
+        only look. Neither can move money out of the treasury.
       </About>
     }>
       {trouble && <div className="row">{trouble}</div>}

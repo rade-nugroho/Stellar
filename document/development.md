@@ -4,7 +4,7 @@
 
 - Docker, running
 - Node.js 24.7 or newer
-- Rust 1.91.0 or newer (needed by soroban-sdk 30)
+- Rust 1.92.0 or newer (1.91.0 is enough for the contracts, tauri 2.13.1 in the signer needs 1.92)
 - Stellar CLI, with the same major version as soroban-sdk (30)
 
 Install the contract tooling (macOS):

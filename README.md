@@ -34,7 +34,7 @@ Everything works on a local network that runs Circle's own contracts. On testnet
 | Automatic freeze: when a transfer lands that the agent did not make, the agent freezes the treasury | Working on the local network: about 2 to 6 seconds after a theft with the agent's real key. The freeze itself also ran on testnet | `npm run check` |
 | The agent pays web services over x402, from a purse with its own limits | Working on the local network only, against [our own test shop](backend/src/shop.ts), which runs the x402 project's facilitator package. **Not tested: testnet, any hosted facilitator, any service that is not ours.** The payment header is about 12 KB, so servers that stop at 8 KB will refuse it | [Run the whole product](#test) |
 | Dashboard with owner controls | Working on the local network, with the key in the browser or in the signer app | [How to run](#how-to-run) |
-| Signing in with a password or the owner key | Working on the local network. It opens the dashboard and moves no money | `npm run check` |
+| Signing in with a password or the owner key | Working on the local network. It opens the dashboard and moves no money out of the treasury | `npm run check` |
 | Signing up and in with a Stellar wallet (Varial, formerly Freighter) | Working in a browser against a stand-in that speaks the extension's messages. **Not tried with the real extension.** On a server with a team, the first admin signs up with an email address and connects a wallet afterwards | `npm run check` |
 | A team on one server: invitations, admins and viewers, a link for a forgotten password. Supabase Auth keeps the people | Working against the real Supabase Auth in Docker. Not tried with a complete Supabase. The links are handed over by hand, because the server sends no email | `npm run check:team` |
 | Money flow map, balance chart, other currencies, password for a key in the browser | Working on the local network. The code that reads the history was also run against testnet | `npm run check` |
@@ -127,7 +127,7 @@ You need macOS or Linux with:
 
 - Docker, running, for the local Stellar network and the copies of Base and Ethereum
 - Node.js 24.7 or newer
-- Rust 1.91 or newer
+- Rust 1.92 or newer (1.91 is enough for the contracts)
 - [Stellar CLI](https://developers.stellar.org/docs/tools/cli/install-cli) 30 (`brew install stellar-cli`)
 
 Clone the repository as above, then:
@@ -155,7 +155,7 @@ To see the contracts refuse a stolen agent key, run the [test of the whole produ
 
 ### Signing in
 
-A server has one treasury, and one account or [a team](#a-team). Signing in shows the dashboard and lets you ask for changes. **It moves no money:** that still takes the owner key's ML-DSA signature, which the contract checks.
+A server has one treasury, and one account or [a team](#a-team). Signing in shows the dashboard and lets you ask for changes. **It moves no money out of the treasury:** that still takes the owner key's ML-DSA signature, which the contract checks. With a purse, an admin can make the agent buy from an approved payee inside the purse's limits (1 USDC per payment and 5 a day by default). Viewers only look.
 
 - **A password** opens the dashboard. **The owner key** opens a session for the signer app and for scripts, with a signature that is good for nothing else.
 - **A Stellar wallet** opens it too: sign up with it, or connect it in Settings. Someone who signed up that way sets a name and password in Settings before the signer app can create the treasury. The wallet is not quantum-safe, and can't move the treasury's money.
@@ -181,7 +181,7 @@ With [Supabase Auth](https://github.com/supabase/auth), several people share one
 
 - **Admins** can ask the owner for changes, make the agent pay from the purse, and invite, change or remove people under **Access**.
 - **Viewers** only look.
-- **Nobody moves money by signing in.** That still takes the owner key.
+- **Nobody moves money out of the treasury by signing in.** That still takes the owner key.
 - **Invitations and new passwords** are links that an admin copies and hands over. A link works once, and for a day unless Supabase is set otherwise.
 - **Without Supabase** nothing changes: the server has one account, in a file.
 

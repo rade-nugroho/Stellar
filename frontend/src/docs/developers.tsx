@@ -99,7 +99,7 @@ export const developers: Record<string, Page> = {
           ["Computer", "macOS or Linux"],
           ["Docker", "Any, and running. It holds the local Stellar network and the copies of Base and Ethereum."],
           ["Node.js", "24.7 or newer"],
-          ["Rust", "1.91 or newer"],
+          ["Rust", "1.92 or newer (1.91 for the contracts)"],
           ["Stellar CLI", "30"],
         ]} />
       ) },
@@ -119,7 +119,7 @@ export const developers: Record<string, Page> = {
             Set <C>SUPABASE_AUTH_URL</C> and <C>SUPABASE_SERVICE_KEY</C>, and Supabase Auth keeps the people who share this
             server. The code in the server's log then makes the first admin. Admins invite others on the Access page and
             hand over a link that works once. Admins can ask the owner for changes, and viewers only look. Moving money
-            still takes the owner key.
+            out of the treasury still takes the owner key.
           </P>
           <P>Only this server needs to reach Supabase. Give it a Supabase of its own, without sign-ups and without an address on the internet.</P>
         </>
