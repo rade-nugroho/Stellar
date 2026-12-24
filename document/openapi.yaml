@@ -54,6 +54,8 @@ paths:
                   team: { type: boolean, description: Whether Supabase Auth keeps the people. }
                   name: { type: string, description: In a team an email address. Missing when the owner's key opened the session. }
                   role: { $ref: "#/components/schemas/Role" }
+                  wallet: { type: string, description: The connected Stellar wallet. With a session. }
+                  password: { type: boolean, description: Whether there is one. With a session. }
         "403": { $ref: "#/components/responses/OtherSite" }
         "421": { $ref: "#/components/responses/UnknownHost" }
         "500": { $ref: "#/components/responses/Fault" }
@@ -65,18 +67,19 @@ paths:
       tags: [Session]
       security: [{}]
       summary: Create the account
-      description: Creates the one account of this server, or the first admin of a team, and signs in. It takes the setup code that only the server's log shows. In a team the name is an email address.
+      description: Creates the one account of this server, or the first admin of a team, and signs in. It takes the setup code that only the server's log shows. In a team the name is an email address. Without a team, a signed `transaction` from a wallet replaces the name and the password.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [code, name, password]
+              required: [code]
               properties:
                 code: { type: string, example: 0000-0000-0000-0000-0000 }
                 name: { type: string, minLength: 1, maxLength: 64 }
                 password: { type: string, format: password, minLength: 12, maxLength: 256 }
+                transaction: { type: string, description: "The challenge from GET /api/account/wallet, signed. Base64." }
       responses:
         "200":
           description: Signed up and signed in.
@@ -207,6 +210,194 @@ paths:
         "502": { $ref: "#/components/responses/Broken" }
         "503": { $ref: "#/components/responses/Away" }
 
+  /api/account/wallet:
+    get:
+      operationId: getWalletChallenge
+      tags: [Session]
+      security: [{}]
+      summary: Get a transaction for a Stellar wallet to sign
+      description: A challenge after SEP-10. The network would never take this transaction, because its number is 0.
+      parameters:
+        - name: address
+          in: query
+          required: true
+          description: The wallet's Stellar account.
+          schema: { type: string, pattern: "^G[A-Z2-7]{55}$" }
+      responses:
+        "200":
+          description: Good for five minutes and one use.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transaction, network]
+                properties:
+                  transaction: { type: string, description: Base64. }
+                  network: { type: string, description: The passphrase to sign it for. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403":
+          description: The request named another address than this server's, or came from another site.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "A wallet opens this server only at its own address, or at the one in HOST or DOMAIN." }
+        "421": { $ref: "#/components/responses/UnknownHost" }
+        "500": { $ref: "#/components/responses/Fault" }
+    post:
+      operationId: signInWithWallet
+      tags: [Session]
+      security: [{}]
+      summary: Sign in with a connected Stellar wallet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transaction]
+              properties:
+                transaction: { type: string, description: "The challenge from GET /api/account/wallet, signed. Base64." }
+      responses:
+        "200":
+          description: Signed in.
+          headers:
+            Set-Cookie:
+              description: The session. Scripts in a page can't read it.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { type: object, maxProperties: 0 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403":
+          description: The signature does not fit, no account uses this wallet, or the request came from another site.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "The wallet's signature did not fit, or it is too old. Try again." }
+        "409":
+          description: There is no account yet, or the access changed at this moment.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "This server has no account yet. Sign up on its dashboard." }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "421": { $ref: "#/components/responses/UnknownHost" }
+        "429":
+          description: Five wrong tries from this address or browser, or another one is still running.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "Too many wrong tries. Wait 60 seconds, then try again." }
+        "500": { $ref: "#/components/responses/Fault" }
+        "502": { $ref: "#/components/responses/Broken" }
+        "503": { $ref: "#/components/responses/Away" }
+
+  /api/account/wallet/link:
+    post:
+      operationId: connectWallet
+      tags: [Session]
+      summary: Connect a Stellar wallet
+      description: Ends every other session of this person.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, transaction]
+              properties:
+                password: { type: string, format: password }
+                transaction: { type: string, description: "The challenge from GET /api/account/wallet, signed. Base64." }
+      responses:
+        "200":
+          description: Done, with a new session.
+          headers:
+            Set-Cookie:
+              description: The session. Scripts in a page can't read it.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { type: object, maxProperties: 0 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403":
+          description: The password or the signature is wrong, or the request came from another site.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "The wallet's signature did not fit, or it is too old. Try again." }
+        "409":
+          description: The account has no password, the owner's key opened this session, or someone else in the team uses the wallet.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "This account has no password, so its wallet is the only way in." }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "421": { $ref: "#/components/responses/UnknownHost" }
+        "429":
+          description: Five wrong tries from this address or browser, or another one is still running.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "Too many wrong tries. Wait 60 seconds, then try again." }
+        "500": { $ref: "#/components/responses/Fault" }
+        "502": { $ref: "#/components/responses/Broken" }
+        "503": { $ref: "#/components/responses/Away" }
+
+  /api/account/wallet/unlink:
+    post:
+      operationId: disconnectWallet
+      tags: [Session]
+      summary: Disconnect the Stellar wallet
+      description: Ends every other session of this person.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, format: password }
+      responses:
+        "200":
+          description: Done, with a new session.
+          headers:
+            Set-Cookie:
+              description: The session. Scripts in a page can't read it.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { type: object, maxProperties: 0 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403":
+          description: The password or the signature is wrong, or the request came from another site.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "The wallet's signature did not fit, or it is too old. Try again." }
+        "409":
+          description: The account has no password, or the owner's key opened this session.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "This account has no password, so its wallet is the only way in." }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "421": { $ref: "#/components/responses/UnknownHost" }
+        "429":
+          description: Five wrong tries from this address or browser, or another one is still running.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "Too many wrong tries. Wait 60 seconds, then try again." }
+        "500": { $ref: "#/components/responses/Fault" }
+        "502": { $ref: "#/components/responses/Broken" }
+        "503": { $ref: "#/components/responses/Away" }
+
   /api/account/challenge:
     get:
       operationId: getChallenge
@@ -274,16 +465,18 @@ paths:
       operationId: changePassword
       tags: [Session]
       summary: Change the password
-      description: Ends every other session.
+      description: Ends every other session. An account that has only a wallet sends `name`, `next` and `transaction`.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [password, next]
+              required: [next]
               properties:
                 password: { type: string, format: password }
+                name: { type: string, minLength: 1, maxLength: 64 }
+                transaction: { type: string, description: "The challenge from GET /api/account/wallet, signed. Base64." }
                 next: { type: string, format: password, minLength: 12, maxLength: 256 }
       responses:
         "200":

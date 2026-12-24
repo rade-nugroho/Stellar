@@ -17,13 +17,17 @@ The full reference, with every field, examples and a button to try each read, is
 
 | Method | Path | Session | Purpose |
 |---|---|---|---|
-| GET | `/api/account` | No | `exists`: whether someone signed up. `team`: whether Supabase Auth keeps the people. With a session also its `role`, `admin` or `viewer`, and the `name` unless the owner's key opened it |
-| POST | `/api/account/sign-up` | No | Creates the one account, or the first admin of a team, and signs in. Body: `code` from the server's log, `name`, `password`. In a team the name is an email address |
+| GET | `/api/account` | No | `exists`: whether someone signed up. `team`: whether Supabase Auth keeps the people. With a session also its `role`, `admin` or `viewer`, the `name` unless the owner's key opened it, the connected `wallet`, and `password`: whether there is one |
+| POST | `/api/account/sign-up` | No | Creates the one account, or the first admin of a team, and signs in. Body: `code` from the server's log, `name`, `password`. In a team the name is an email address. Without a team, `transaction` from a wallet replaces `name` and `password` |
 | POST | `/api/account/sign-in` | No | Body: `name`, `password` |
 | POST | `/api/account/join` | No | Sets the password of someone with a link from an admin, and signs in. Body: `token`, `password`. Only with a team |
 | GET | `/api/account/challenge` | No | `challenge`, good for one minute and one use |
 | POST | `/api/account/key` | No | Signs in with the owner's key. Body: `challenge`, `key` (public) and `signature`, both in hex |
-| POST | `/api/account/password` | Yes | Changes the password and ends every other session of this person. Body: `password`, `next` |
+| GET | `/api/account/wallet?address=G…` | No | `transaction`: a SEP-10 challenge for that Stellar account, good for five minutes and one use. `network`: the passphrase to sign it for |
+| POST | `/api/account/wallet` | No | Signs in with a connected wallet. Body: `transaction`, signed |
+| POST | `/api/account/wallet/link` | Yes | Connects a wallet and ends every other session of this person. Body: `password`, `transaction` |
+| POST | `/api/account/wallet/unlink` | Yes | Disconnects it, and ends them too. Body: `password` |
+| POST | `/api/account/password` | Yes | Changes the password, disconnects the wallet and ends every other session of this person. Body: `password`, `next`. For an account that has only a wallet: `name`, `next`, `transaction` |
 | POST | `/api/account/sign-out` | Yes | Ends this session |
 
 The key signs the `Host` header, a line break and the challenge, with ML-DSA-65 and the context `quantum-safe-treasury-v1/sign-in`. [`examples/session.ts`](../examples/session.ts) does both ways.

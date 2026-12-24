@@ -11,6 +11,7 @@ Whoever runs a server decides why and how it is used, so in the words of the sta
 | Name and password (scrypt hash) of the one account | Signing in | `.local/<network>-account.json` on the server | Until the file is deleted |
 | In [a team](../README.md#a-team): email address, role, password hash, times of invitation and last sign-in | Signing in, and who may do what | Supabase's database | Until an admin removes the person |
 | The same email address in Supabase's audit log | Supabase writes it by itself | The table `auth.audit_log_entries`, and the log of Supabase's container | **Stays after the person is removed.** [Turn off the table](deployment.md#a-team). The container's log goes with the container |
+| Address of a connected Stellar wallet | Signing in | The account's file, or Supabase's database. Other admins of the team can read it | Until it is disconnected, or the person is removed |
 | Who is signed in | Sessions | The server's memory | A week at most, or until the server restarts |
 | IP addresses that typed a wrong password or a wrong link | Slowing down guesses | The server's memory | Until the next try after an hour, or a restart |
 | Who did what: the id of the person, the time and the change. For an address that guessed passwords, the IP address | Telling later what happened | `.local/<network>-activity.jsonl` on the server | The last one to two megabytes. After someone is deleted, their id leads to nobody |

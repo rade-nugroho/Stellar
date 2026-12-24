@@ -197,6 +197,7 @@ html { background: #141213; color-scheme: dark; scrollbar-gutter: stable; word-s
 
 /* ---------- signing in ---------- */
 
+.or { padding-top: 1.25rem; border-top: 1px solid var(--color-border); }
 .door { max-width: 30rem; margin: 2rem auto; }
 
 .narrow { display: none; }

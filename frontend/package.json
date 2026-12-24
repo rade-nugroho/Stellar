@@ -10,6 +10,7 @@
     "@astryxdesign/theme-neutral": "0.7.21",
     "@fontsource-variable/plus-jakarta-sans": "5.3.1",
     "@stylexjs/stylex": "0.19.2",
+    "@stellar/varial-sdk": "7.0.0",
     "@xyflow/react": "13.0.3",
     "animejs": "5.0.1",
     "d3-array": "3.2.4",

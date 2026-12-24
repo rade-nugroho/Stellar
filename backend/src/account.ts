@@ -5,6 +5,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
+import { Keypair, StrKey, WebAuth } from "@stellar/stellar-sdk";
 import { record } from "./activity.ts";
 import { config } from "./config.ts";
 import { BadRequest, caller, isOwnHost } from "./guard.ts";
@@ -23,8 +24,11 @@ const same = (a: string, b: string) => timingSafeEqual(Buffer.from(sha(a)), Buff
 
 interface Account {
   name: string;
-  salt: string;
-  password: string;
+  /** Neither for someone who signed up with a wallet. */
+  salt?: string;
+  password?: string;
+  /** The Stellar wallet that signs in too. */
+  wallet?: string;
   /** Signs the marks of browsers that knew the password. */
   marks: string;
 }
@@ -61,6 +65,11 @@ function newPassword(password: unknown): string {
 async function newAccount(name: string, password: string): Promise<Account> {
   const salt = random(16);
   return { name, salt, password: await slow(password, salt), marks: random(32) };
+}
+function toName(name: unknown): string {
+  const text = String(name ?? "").trim();
+  if (!text || text.length > 64) throw new BadRequest("Use a name of 1 to 64 characters.");
+  return text;
 }
 function keep(next: Account) {
   writeFileSync(`${file}.tmp`, JSON.stringify(next, null, 2), { mode: 0o600 });
@@ -198,7 +207,7 @@ function letIn(req: IncomingMessage, res: ServerResponse, person?: team.Person) 
 
 /** Always both, so that a wrong name takes as long as a wrong password. */
 async function isMine(name: unknown, password: unknown) {
-  const isPassword = same(await slow(String(password), account!.salt), account!.password);
+  const isPassword = same(await slow(String(password), account!.salt ?? ""), account!.password ?? "");
   return same(plain(name), plain(account!.name)) && isPassword;
 }
 /** Whoever has this name and password. In a team the name is an email address. */
@@ -217,7 +226,7 @@ async function check(req: IncomingMessage, name: unknown, password: unknown): Pr
     if (!found) throw new BadRequest("Wrong email or password.", 403);
     return found;
   });
-  if ((changed.get(person.id) ?? 0) > before) throw new BadRequest("Your access changed at this moment. Sign in again.", 409);
+  unlessChanged(person.id, before);
   if (!person.role) throw new BadRequest(NO_ROLE, 403);
   return person;
 }
@@ -236,15 +245,46 @@ function isOpen(challenge: string) {
   return same(proof, mac(secret, `${until}.${nonce}`)) && Date.now() <= Number(until) && !used.has(challenge);
 }
 
+// ---------- a Stellar wallet, with the challenges of SEP-10 ----------
+
+/** Signs the challenges. A new one with every start, since each is good for five minutes. */
+const signer = Keypair.random();
+const LASTS = 5 * MINUTE;
+/** The name in the challenge, which the wallet shows: this server's, or localhost. */
+function ownName(req: IncomingMessage) {
+  const { localAddress: address, localPort: port } = req.socket, name = req.headers.host!;
+  if (!isOwnHost(name, config.domain ?? config.host, { address, port }))
+    throw new BadRequest("A wallet opens this server only at its own address, or at the one in HOST or DOMAIN.", 403);
+  // SEP-10 puts it into a field of 64 bytes, with " auth" behind it.
+  if (name.length > 59) throw new BadRequest("The address of this server is too long for a wallet. Use the password.", 409);
+  return name;
+}
+/** The wallet that signed a challenge of ours. Each is good for one use, also when that fails later. */
+function signedBy(req: IncomingMessage, transaction: unknown): string {
+  const name = ownName(req);
+  try {
+    const { tx, clientAccountID } = WebAuth.readChallengeTx(String(transaction), signer.publicKey(), config.passphrase, name, name);
+    WebAuth.verifyChallengeTxSigners(String(transaction), signer.publicKey(), config.passphrase, [clientAccountID], name, name);
+    const id = toHex(tx.hash());
+    // The library lets a challenge live longer than it says, and by then `used` has forgotten it.
+    if (used.has(id) || Date.now() > Number(tx.timeBounds!.maxTime) * 1_000) throw new Error("used, or too old");
+    used.add(id);
+    setTimeout(() => used.delete(id), LASTS).unref();
+    return clientAccountID;
+  } catch {
+    throw new BadRequest("The wallet's signature did not fit, or it is too old. Try again.", 403);
+  }
+}
+
 // ---------- routes ----------
 
 /** What a person without a session may ask. Everything else in the API needs one. */
 export const OPEN = [
   "GET /api/account", "POST /api/account/sign-up", "POST /api/account/sign-in", "POST /api/account/join",
-  "GET /api/account/challenge", "POST /api/account/key",
+  "GET /api/account/challenge", "POST /api/account/key", "GET /api/account/wallet", "POST /api/account/wallet",
 ];
 /** What someone who only looks may do besides looking. */
-const OWN = ["POST /api/account/sign-out", "POST /api/account/password"];
+const OWN = ["POST /api/account/sign-out", "POST /api/account/password", "POST /api/account/wallet/link", "POST /api/account/wallet/unlink"];
 export const mayAsk = (role: team.Role, route: string) => role === "admin" || OWN.includes(route) || (route.startsWith("GET ") && route !== "GET /api/team");
 
 const TEAMLESS = "This server has one account and no team. Its settings say where Supabase Auth is, or don't.";
@@ -262,13 +302,43 @@ async function changeOther(req: IncomingMessage, id: unknown, work: (id: string)
   });
   return {};
 }
+/** Refuses someone who proved the old password while it was being replaced. */
+const unlessChanged = (id: string, before: number) => {
+  if ((changed.get(id) ?? 0) > before) throw new BadRequest(MOVED, 409);
+};
+const MOVED = "Your access changed at this moment. Sign in again.";
+/** Connects a wallet, or none. It opens the server from then on, so a session alone is not enough. */
+async function setWallet(req: IncomingMessage, res: ServerResponse, password: unknown, wallet?: string) {
+  const who = await whoIs(req);
+  if (config.team && !who?.person) throw new BadRequest("You signed in with the owner's key, which has no wallet.", 409);
+  if (account && !account.password) throw new BadRequest("This account has no password, so its wallet is the only way in.", 409);
+  const before = changes;
+  let person = await check(req, who?.person?.email ?? account?.name, password);
+  if (person) {
+    const { id } = person;
+    person = await change(id, () => team.setWallet(id, wallet ?? null), async () => {
+      unlessChanged(id, before);
+      if (wallet && (await team.people()).some((one) => one.wallet === wallet && one.id !== id))
+        throw new BadRequest("Someone else in the team uses this wallet.", 409);
+    });
+    if (!person.role) throw new BadRequest(NO_ROLE, 403);
+  } else {
+    keep({ ...account!, wallet });
+    sessions.clear();
+  }
+  letIn(req, res, person);
+  return {};
+}
 let isSigningUp = false;
 
 export const accountRoutes = (isOwner: (key: string) => Promise<boolean>) => ({
   async "GET /api/account"(_body: unknown, req: IncomingMessage) {
     const who = await whoIs(req);
     if (config.team && !who) await announce();
-    return { exists: await exists(), team: Boolean(config.team), ...(who && { name: who.person?.email ?? account?.name, role: who.role }) };
+    return { exists: await exists(), team: Boolean(config.team), ...(who && {
+      name: who.person?.email ?? account?.name, role: who.role,
+      wallet: config.team ? who.person?.wallet : account?.wallet, password: Boolean(config.team ? who.person : account?.password),
+    }) };
   },
   async "POST /api/account/sign-up"(body: any, req: IncomingMessage, res: ServerResponse) {
     const taken = () => {
@@ -281,16 +351,16 @@ export const accountRoutes = (isOwner: (key: string) => Promise<boolean>) => ({
     isSigningUp = true;
     let person: team.Person | undefined;
     try {
-      const password = newPassword(body.password);
-      if (config.team) {
+      const wallet = !config.team && body.transaction !== undefined ? signedBy(req, body.transaction) : undefined;
+      const password = wallet ? "" : newPassword(body.password);
+      if (wallet) keep({ name: `${wallet.slice(0, 4)}…${wallet.slice(-4)}`, wallet, marks: random(32) });
+      else if (config.team) {
         if (await exists()) setupCode = undefined; // someone made an admin in Supabase
         taken();
         person = await team.add(body.name, password, "admin");
         hasAdmin = true;
       } else {
-        const name = String(body.name ?? "").trim();
-        if (!name || name.length > 64) throw new BadRequest("Use a name of 1 to 64 characters.");
-        keep(await newAccount(name, password));
+        keep(await newAccount(toName(body.name), password));
       }
       setupCode = undefined;
     } finally {
@@ -317,13 +387,25 @@ export const accountRoutes = (isOwner: (key: string) => Promise<boolean>) => ({
   async "POST /api/account/password"(body: any, req: IncomingMessage, res: ServerResponse) {
     const next = newPassword(body.next), who = await whoIs(req);
     if (config.team && !who?.person) throw new BadRequest("You signed in with the owner's key, which has no password.", 409);
+    // Someone who signed up with a wallet has none yet. The signer app asks for one before there is a treasury.
+    if (account && !account.password) {
+      const name = toName(body.name);
+      if (signedBy(req, body.transaction) !== account.wallet) throw new BadRequest("This is not the wallet that you signed up with.", 403);
+      keep({ ...(await newAccount(name, next)), wallet: account.wallet });
+      sessions.clear();
+      letIn(req, res);
+      return {};
+    }
+    const before = changes, was = account;
     let person = await check(req, who?.person?.email ?? account?.name, body.password);
     if (person) {
       const { id } = person;
-      person = await change(id, () => team.setPassword(id, next));
+      person = await change(id, () => team.setPassword(id, next), async () => unlessChanged(id, before));
       if (!person.role) throw new BadRequest(NO_ROLE, 403);
     } else {
-      keep(await newAccount(account!.name, next));
+      const fresh = await newAccount(account!.name, next);
+      if (account !== was) throw new BadRequest(MOVED, 409);
+      keep(fresh); // without a wallet: whoever knew the old password could have connected theirs
       sessions.clear();
     }
     letIn(req, res, person);
@@ -348,6 +430,26 @@ export const accountRoutes = (isOwner: (key: string) => Promise<boolean>) => ({
     open(req, res, { owner: toHex(keyHash(fromHex(body.key))) });
     return {};
   },
+  /** What a wallet signs: a transaction that the network would never take (SEP-10). */
+  async "GET /api/account/wallet"(_body: unknown, req: IncomingMessage) {
+    const address = new URL(req.url!, "http://here").searchParams.get("address") ?? "";
+    if (!StrKey.isValidEd25519PublicKey(address)) throw new BadRequest("Name a Stellar account that starts with G.");
+    const name = ownName(req);
+    return { transaction: WebAuth.buildChallengeTx(signer, address, name, LASTS / 1_000, config.passphrase, name), network: config.passphrase };
+  },
+  async "POST /api/account/wallet"(body: any, req: IncomingMessage, res: ServerResponse) {
+    if (!(await exists())) throw new BadRequest("This server has no account yet. Sign up on its dashboard.", 409);
+    // Nobody guesses a signature, so tries are not counted. A count would let a stranger keep the wallet out.
+    const before = changes, wallet = signedBy(req, body.transaction), person = config.team && (await team.byWallet(wallet));
+    if (config.team ? !person : account!.wallet !== wallet)
+      throw new BadRequest("No account here uses this wallet. Sign in with your password and connect it in Settings.", 403);
+    if (person) unlessChanged(person.id, before);
+    if (person && !person.role) throw new BadRequest(NO_ROLE, 403);
+    open(req, res, { person: person || undefined }); // no mark for the browser: that gives free tries at the password
+    return {};
+  },
+  "POST /api/account/wallet/link": (body: any, req: IncomingMessage, res: ServerResponse) => setWallet(req, res, body.password, signedBy(req, body.transaction)),
+  "POST /api/account/wallet/unlink": (body: any, req: IncomingMessage, res: ServerResponse) => setWallet(req, res, body.password),
 
   // ---------- the team, for admins ----------
 

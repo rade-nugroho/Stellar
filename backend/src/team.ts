@@ -10,6 +10,8 @@ export interface Person {
   email: string;
   /** Nothing for someone in Supabase whom no admin let in here. */
   role?: Role;
+  /** The Stellar wallet that signs in for this person. */
+  wallet?: string;
   /** Has not opened the invitation yet. */
   isPending: boolean;
 }
@@ -71,6 +73,7 @@ const toPerson = (user: any): Person => ({
   id: user.id,
   email: user.email ?? "",
   role: ROLES.find((role) => role === user.app_metadata?.tyche),
+  wallet: user.app_metadata?.tyche_wallet || undefined,
   isPending: !user.email_confirmed_at,
 });
 const isBanned = (user: any) => Date.parse(user.banned_until) > Date.now();
@@ -149,8 +152,20 @@ export async function newLink(id: unknown): Promise<string> {
 }
 export const setRole = async (id: string, role: Role): Promise<Person> =>
   toPerson(await must("PUT", `/admin/users/${toId(id)}`, { app_metadata: { tyche: role } }));
+/** Disconnects the wallet too: whoever knew the old password could have connected theirs. */
 export const setPassword = async (id: string, password: string): Promise<Person> =>
-  toPerson(await must("PUT", `/admin/users/${toId(id)}`, { password }));
+  toPerson(await must("PUT", `/admin/users/${toId(id)}`, { password, app_metadata: { tyche_wallet: null } }));
+let asking: Promise<Person[]> | undefined;
+/** Whose wallet this is. Strangers can ask at will, so one look at the list serves all who ask during it. */
+export async function byWallet(wallet: string): Promise<Person | undefined> {
+  asking ??= people().finally(() => (asking = undefined));
+  const id = (await asking).find((one) => one.wallet === wallet)?.id;
+  const person = id ? await find(id) : undefined; // the list can be old, and has people who are shut out
+  return person?.wallet === wallet ? person : undefined;
+}
+/** Nothing in place of an address disconnects the wallet. */
+export const setWallet = async (id: string, wallet: string | null): Promise<Person> =>
+  toPerson(await must("PUT", `/admin/users/${toId(id)}`, { app_metadata: { tyche_wallet: wallet } }));
 export const remove = async (id: string): Promise<void> => void (await must("DELETE", `/admin/users/${toId(id)}`));
 
 /** Works once for each link. */

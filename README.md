@@ -35,6 +35,7 @@ Everything works on a local network that runs Circle's own contracts. On testnet
 | The agent pays web services over x402, from a purse with its own limits | Working on the local network only, against [our own test shop](backend/src/shop.ts), which runs the x402 project's facilitator package. **Not tested: testnet, any hosted facilitator, any service that is not ours.** The payment header is about 12 KB, so servers that stop at 8 KB will refuse it | [Run the whole product](#test) |
 | Dashboard with owner controls | Working on the local network, with the key in the browser or in the signer app | [How to run](#how-to-run) |
 | Signing in with a password or the owner key | Working on the local network. It opens the dashboard and moves no money | `npm run check` |
+| Signing up and in with a Stellar wallet (Varial, formerly Freighter) | Working in a browser against a stand-in that speaks the extension's messages. **Not tried with the real extension.** On a server with a team, the first admin signs up with an email address and connects a wallet afterwards | `npm run check` |
 | A team on one server: invitations, admins and viewers, a link for a forgotten password. Supabase Auth keeps the people | Working against the real Supabase Auth in Docker. Not tried with a complete Supabase. The links are handed over by hand, because the server sends no email | `npm run check:team` |
 | Money flow map, balance chart, other currencies, password for a key in the browser | Working on the local network. The code that reads the history was also run against testnet | `npm run check` |
 | Chat helper | Partial: it answers five kinds of questions from the numbers on screen, with fixed rules and no AI, and says so. It cannot sign or send | `npm run check` |
@@ -157,6 +158,7 @@ To see the contracts refuse a stolen agent key, run the [test of the whole produ
 A server has one treasury, and one account or [a team](#a-team). Signing in shows the dashboard and lets you ask for changes. **It moves no money:** that still takes the owner key's ML-DSA signature, which the contract checks.
 
 - **A password** opens the dashboard. **The owner key** opens a session for the signer app and for scripts, with a signature that is good for nothing else.
+- **A Stellar wallet** opens it too: sign up with it, or connect it in Settings. Someone who signed up that way sets a name and password in Settings before the signer app can create the treasury. The wallet is not quantum-safe, and can't move the treasury's money.
 - **A session** ends a day after its last use, after a week, or when the server restarts.
 - **An older server that already has a treasury** asks for a sign up after the update. Nothing else changes. Build the signer app again too: the old one can't sign in.
 - **To freeze in an emergency** you need no password. Press **Freeze transfers** in the signer app.

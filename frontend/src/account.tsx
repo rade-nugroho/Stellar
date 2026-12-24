@@ -13,6 +13,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { About, Group, Row, useAct, useTreasury } from "./parts.tsx";
 import { api, hasPassword } from "./treasury.ts";
+import { signWithWallet } from "./wallet.ts";
 
 const SHORTEST = 12;
 type Field = "code" | "name" | "password" | "next" | "again";
@@ -34,6 +35,13 @@ const FORMS = {
     ["next", "New password", "new-password", `At least ${SHORTEST} characters. A few random words work well.`],
     ["again", "New password again", "new-password"],
   ] },
+  set: { path: "password", button: "Continue in the wallet", done: "Password set. Every other browser is signed out.", fields: [
+    ["name", "Name", "username"],
+    ["next", "Password", "new-password", `At least ${SHORTEST} characters. A few random words work well.`],
+    ["again", "Password again", "new-password"],
+  ] },
+  connect: { path: "wallet/link", button: "Continue in the wallet", done: "Wallet connected. Every other browser is signed out.", fields: [["password", "Your password", "current-password"]] },
+  disconnect: { path: "wallet/unlink", button: "Disconnect", done: "Wallet disconnected. Every other browser is signed out.", fields: [["password", "Your password", "current-password"]] },
 } satisfies Record<string, Form>;
 
 /** In a team the name is an email address. `token` comes from the link that opened the page. */
@@ -61,8 +69,9 @@ function useForm(ask: keyof typeof FORMS, refresh: () => Promise<void>, { onDone
     const { code, name, password, next } = typed;
     let refused = "";
     const isDone = await act(async () => {
-      await api(`account/${path}`, ask === "up" ? { code, name, password: next } : ask === "join" ? { token, password: next } : { name, password, next }).catch((error) => {
-        if (error.status === 403 && ask !== "join") refused = ask === "change" ? "This is not your current password." : error.message;
+      const transaction = ask === "connect" || ask === "set" ? await signWithWallet() : undefined;
+      await api(`account/${path}`, ask === "connect" || ask === "disconnect" ? { password, transaction } : ask === "up" ? { code, name, password: next } : ask === "join" ? { token, password: next } : { name, password, next, transaction }).catch((error) => {
+        if (error.status === 403 && ask !== "join" && !/wallet/.test(error.message)) refused = !["up", "in"].includes(ask) ? "This is not your current password." : error.message;
         throw error;
       });
     }, done);
@@ -70,6 +79,16 @@ function useForm(ask: keyof typeof FORMS, refresh: () => Promise<void>, { onDone
     setRefused(Boolean(refused));
     if (refused) show({ [ask === "up" ? "code" : "password"]: refused });
     else if (isDone) onDone?.();
+  }
+  /** Signs in, or up with the code that was typed, without a password. */
+  async function byWallet() {
+    const code = typed.code?.trim();
+    if (ask === "up" && !code) return show({ code: "Enter the setup code." });
+    setRefused(false);
+    await act(async () => {
+      const transaction = await signWithWallet();
+      await api(ask === "up" ? "account/sign-up" : "account/wallet", { code, transaction });
+    });
   }
   const inputs = fields.map(([name, label, autoComplete, hint]) => (
     <TextInput
@@ -90,12 +109,12 @@ function useForm(ask: keyof typeof FORMS, refresh: () => Promise<void>, { onDone
       width="100%"
     />
   ));
-  return { form, submit, inputs, send: <Button label={button} type="submit" variant="primary" isLoading={busy} />, trouble: isRefused ? null : trouble };
+  return { form, submit, inputs, byWallet, busy, send: <Button label={button} type="submit" variant="primary" isLoading={busy} />, trouble: isRefused ? null : trouble };
 }
 
 /** What someone without a session sees. The first person signs up, and after that there is only signing in. */
 export function SignedOut({ isNew, isTeam, isExpired, refresh }: { isNew: boolean; isTeam: boolean; isExpired: boolean; refresh: () => Promise<void> }) {
-  const { form, submit, inputs, send, trouble } = useForm(isNew ? "up" : "in", refresh, { isTeam });
+  const { form, submit, inputs, send, trouble, byWallet, busy } = useForm(isNew ? "up" : "in", refresh, { isTeam });
   return (
     <Card padding={6} className="door">
       <form className="form" ref={form} onSubmit={submit} noValidate>
@@ -110,6 +129,15 @@ export function SignedOut({ isNew, isTeam, isExpired, refresh }: { isNew: boolea
         {isExpired && !isNew && <Banner status="info" title="Your session has ended" description="Sign in again to go on. Your treasury and your agent are not affected." />}
         {inputs}
         {send}
+        {/* The first admin of a team needs an email address, which a wallet does not have. */}
+        {!(isNew && isTeam) && (
+          <VStack gap={2} hAlign="start" className="or">
+            <Button label={isNew ? "Sign up with a Stellar wallet" : "Sign in with a Stellar wallet"} isDisabled={busy} onClick={() => void byWallet()} />
+            <Text type="supporting" color="secondary" display="block">
+              {isNew ? "Needs the setup code too, but no name and no password. You can set those later in Settings." : "The one you connected in Settings, or signed up with."} It signs a message and moves no money.
+            </Text>
+          </VStack>
+        )}
         {trouble}
         {!isNew && <Text type="supporting" color="secondary" display="block">
           Forgot the password? {isTeam ? "An admin can give you a link for a new one." : <>Whoever runs the server can <Link href="/docs#run/password" type="supporting" hasUnderline>reset it</Link>.</>}
@@ -152,21 +180,28 @@ export function SignOut() {
   );
 }
 
-function ChangePassword({ name, onClose }: { name: string; onClose: () => void }) {
+const DIALOGS = {
+  change: ["Change your password", "This is the password you sign in with. Every other browser is signed out, and a connected Stellar wallet is disconnected."],
+  set: ["Set a password", "It opens the dashboard next to your wallet. The signer app asks for this name and password when it creates your treasury. Every other browser is signed out."],
+  connect: ["Connect a Stellar wallet", "The wallet can open this dashboard from then on, like your password. It can't move the treasury's money. Every other browser is signed out."],
+  disconnect: ["Disconnect the wallet", "It no longer opens this dashboard. Every other browser is signed out."],
+} as const;
+function Change({ ask, name, onClose }: { ask: keyof typeof DIALOGS; name: string; onClose: () => void }) {
+  const [title, about] = DIALOGS[ask];
   const { refresh } = useTreasury();
-  const { form, submit, inputs, send, trouble } = useForm("change", refresh, { onDone: onClose });
+  const { form, submit, inputs, send, trouble } = useForm(ask, refresh, { onDone: onClose });
   return (
     <Dialog isOpen onOpenChange={onClose} width={480}>
       <form ref={form} onSubmit={submit} noValidate>
         <Layout
           height="auto"
-          header={<DialogHeader title="Change your password" hasDivider={false} />}
+          header={<DialogHeader title={title} hasDivider={false} />}
           content={
             <LayoutContent>
               <VStack gap={4}>
-                <Text as="p" display="block">This is the password you sign in with. Every other browser is signed out.</Text>
+                <Text as="p" display="block">{about}</Text>
                 {/* Tells a password manager which entry to update. */}
-                <input type="text" name="username" autoComplete="username" value={name} readOnly hidden />
+                {ask !== "set" && <input type="text" name="username" autoComplete="username" value={name} readOnly hidden />}
                 {inputs}
                 {trouble}
               </VStack>
@@ -187,8 +222,8 @@ function ChangePassword({ name, onClose }: { name: string; onClose: () => void }
 }
 
 export function AccountSettings() {
-  const { mine, locked, account: { name, team, role } } = useTreasury();
-  const [isOpen, setOpen] = useState(false);
+  const { mine, locked, account: { name, team, role, wallet, password } } = useTreasury();
+  const [open, setOpen] = useState<keyof typeof DIALOGS>();
   return (
     <Group title="Account" about={<About>Signing in shows this dashboard. It can't move money: that takes your owner key.</About>}>
       <Row
@@ -197,8 +232,20 @@ export function AccountSettings() {
           : "Your owner key stays in this browser when you sign out. On a shared computer, remove it in Profile.")}
         end={<SignOut />}
       />
-      {name && <Row label="Password" note="The one you sign in with, not the one for your key." end={<Button label="Change password" size="sm" onClick={() => setOpen(true)} />} />}
-      {isOpen && name && <ChangePassword name={name} onClose={() => setOpen(false)} />}
+      {name && <Row
+        label="Password"
+        note={password ? "The one you sign in with, not the one for your key." : "None yet. The signer app needs one to create your treasury."}
+        end={<Button label={password ? "Change password" : "Set a password"} size="sm" onClick={() => setOpen(password ? "change" : "set")} />}
+      />}
+      {name && (
+        <Row
+          label="Stellar wallet"
+          note={!wallet ? "Sign in with Varial, formerly Freighter, instead of the password."
+            : `${wallet.slice(0, 4)}…${wallet.slice(-4)} ${password ? "signs in too" : "is the only way to sign in"}. It opens the dashboard and can't move the treasury's money.`}
+          end={password && <Button label={wallet ? "Disconnect" : "Connect"} size="sm" onClick={() => setOpen(wallet ? "disconnect" : "connect")} />}
+        />
+      )}
+      {open && name && <Change ask={open} name={name} onClose={() => setOpen(undefined)} />}
     </Group>
   );
 }

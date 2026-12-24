@@ -39,6 +39,10 @@ export const reference: Record<string, Page> = {
             [<C>POST /api/account/join</C>, "No", <>Sets a password with a link from an admin. Takes <C>token</C> and <C>password</C>.</>],
             [<C>GET /api/account/challenge</C>, "No", <>A <C>challenge</C> for signing in with the owner key. Good for one minute and one use.</>],
             [<C>POST /api/account/key</C>, "No", <>Signs in with that key. Takes <C>challenge</C>, <C>key</C> (the public key) and <C>signature</C>, both in hex.</>],
+            [<C>GET /api/account/wallet</C>, "No", <>Takes <C>?address=G…</C> and answers with a <C>transaction</C> for that Stellar wallet to sign (SEP-10), and the <C>network</C> it is for.</>],
+            [<C>POST /api/account/wallet</C>, "No", <>Signs in with a connected wallet. Takes the signed <C>transaction</C>.</>],
+            [<C>POST /api/account/wallet/link</C>, "Yes", <>Connects a wallet. Takes <C>password</C> and <C>transaction</C>.</>],
+            [<C>POST /api/account/wallet/unlink</C>, "Yes", <>Disconnects it. Takes <C>password</C>.</>],
             [<C>POST /api/account/password</C>, "Yes", <>Changes the password. Takes <C>password</C> and <C>next</C>, and ends every other session.</>],
             [<C>POST /api/account/sign-out</C>, "Yes", "Ends this session."],
           ]} />
