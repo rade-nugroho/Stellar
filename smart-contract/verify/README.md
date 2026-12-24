@@ -1,5 +1,7 @@
 # Proofs for the treasury contract
 
+The purse has its own, in [`certora/`](certora/README.md).
+
 These checks cover the contract's own rules: its limits, its bookkeeping and its
 freeze. They are mathematical proofs over a model, plus a long random test that
 compares the model with the real wasm.

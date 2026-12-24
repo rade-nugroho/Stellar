@@ -297,6 +297,8 @@ The proofs of the contract's rules, with Kani and Lean. [Their README](smart-con
 smart-contract/verify/run.sh
 ```
 
+The purse has [proofs of its own](smart-contract/verify/certora/README.md), with Certora's prover. They need a key, and send the purse's source to Certora.
+
 ## Security
 
 **This has had no professional audit, so do not put real money in it.** AI reviewers checked the contract, the server and the dependencies, and a second round checked the contract fixes. They found no way to steal funds or to forge or reuse a signature. The agent's purse came later and has had no such review. [SECURITY.md](SECURITY.md) says who can do what, what to do in an emergency and how to report a flaw.
