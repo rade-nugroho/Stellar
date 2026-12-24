@@ -106,7 +106,7 @@ The tests are in [`test.rs`](../smart-contract/treasury/src/test.rs).
 - [x] **Tests cover unauthorized callers and failure paths:** `agent_cannot_sign_for_the_account`, `forged_and_altered_transfers_fail`, `a_refusal_by_circle_changes_nothing`
 - [ ] **Professional audit:** not done
 
-The limits, the bookkeeping and the freeze are also [proven with Kani and Lean](../smart-contract/verify/README.md).
+The limits, the bookkeeping and the freeze are also [proven with Kani and Lean](../smart-contract/verify/README.md). The purse has [proofs with Certora's prover](../smart-contract/verify/certora/README.md).
 
 # The purse
 

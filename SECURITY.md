@@ -68,7 +68,7 @@ Each has a test in [`test.rs`](smart-contract/treasury/src/test.rs), run with re
 
 The limits, the bookkeeping, the sequence numbers and the freeze are also proven, for every input and any sequence of calls, with Kani and Lean ([`smart-contract/verify`](smart-contract/verify/README.md)). The proofs are about the contract's source and a model of it. They assume that the signature checks, Stellar and Circle's contracts work as they should. A random test compares the model with the built contract. The proofs are no replacement for an audit.
 
-The agent's purse is a contract of its own, with its own tests ([`test.rs`](smart-contract/purse/src/test.rs)), run with real ML-DSA signatures and the real treasury contract. It has no proofs, and the reviews in the README did not cover it.
+The agent's purse is a contract of its own, with its own tests ([`test.rs`](smart-contract/purse/src/test.rs)), run with real ML-DSA signatures and the real treasury contract. Its rules about a single payment and about the owner's orders are proven with Certora's prover, on a copy without the signature check ([what is proven and what is not](smart-contract/verify/certora/README.md)). The reviews in the README did not cover it.
 
 | Rule | Test |
 |---|---|

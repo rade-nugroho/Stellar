@@ -69,10 +69,12 @@ One process serves all of them. There is no hot reload: stop it and run `npm run
 | The way out when the server is lost | `scripts/e2e-lost.sh` |
 | Whole product on testnet | `node scripts/e2e-testnet.ts --new` |
 | Proofs | `smart-contract/verify/run.sh`, see [its README](../smart-contract/verify/README.md) |
+| Proofs of the purse, on Certora's servers | `python3 smart-contract/verify/certora/prove.py`, see [its README](../smart-contract/verify/certora/README.md) |
 
 When you change a rule in the contract, change these too:
 
 - `ERRORS` or `PURSE_ERRORS`, and the calls, in `backend/src/treasury.ts`
 - the signer app, in `signer/src/signing.rs`
 - both models in `smart-contract/verify/`, or the proofs fail. They cover the treasury, not the purse
+- for the purse, `smart-contract/verify/certora/`: `prove.py` stops when it no longer finds the lines it changes
 - the tables in [smart-contract.md](smart-contract.md) and in `frontend/src/docs/reference.tsx`

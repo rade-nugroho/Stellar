@@ -1,0 +1,38 @@
+# prove.py copies this for each proof.
+[package]
+name = "purse-proof"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = "=30.1.0"
+cvlr = { version = "=0.6.6", default-features = false }
+cvlr-soroban = { git = "https://github.com/Certora/cvlr-soroban", rev = "e9b0abca04b56515ac84b18bddf963d96d5e338b" }
+cvlr-soroban-derive = { git = "https://github.com/Certora/cvlr-soroban", rev = "e9b0abca04b56515ac84b18bddf963d96d5e338b" }
+
+[features]
+certora = []
+
+[package.metadata.certora]
+target = "wasm32v1-none"
+
+# Like the purse, but with names, which the prover needs.
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "none"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true
+
+[patch.crates-io]
+soroban-sdk-macros = { path = "macros" }
+
+[workspace]
