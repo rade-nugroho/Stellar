@@ -6,7 +6,8 @@ import { createHmac, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
-import { App, HOUR, KNOWN, MINUTE, cookies, isIn, listen, owner, rpc, signInTo, withKey, type Headers } from "../app.ts";
+import { Keypair } from "@stellar/stellar-sdk";
+import { App, HOUR, KNOWN, MINUTE, cookies, isIn, listen, owner, rpc, signInTo, walletProof, withKey, type Headers } from "../app.ts";
 
 // ---------- Supabase Auth ----------
 
@@ -116,7 +117,7 @@ test("the code in the log makes the first admin, and nobody else gets in that wa
   assert.deepEqual(all.map(({ code }) => code).sort(), [200, 409, 409], all.map(({ body }) => body.error).join());
   const first = all.find(({ code }) => code === 200)!;
   admin = cookies(first);
-  assert.deepEqual((await app.ask("GET /api/account", {}, admin)).body, { exists: true, team: true, name: ada.name, role: "admin" });
+  assert.deepEqual((await app.ask("GET /api/account", {}, admin)).body, { exists: true, team: true, name: ada.name, role: "admin", password: true });
   assert.equal((await post("account/sign-up", { ...bob, code: app.code() }, {})).code, 409);
   assert.deepEqual((await people()).map(({ email, role, isPending, isYou }) => ({ email, role, isPending, isYou })),
     [{ email: ada.name, role: "admin", isPending: false, isYou: true }]);
@@ -145,15 +146,15 @@ test("an invitation works once, and only with a good password", async () => {
   assert.equal(joined.code, 200, joined.body.error);
   viewer = cookies(joined);
   assert.equal((await join({ password: "another good password" })).code, 403, "the link worked twice");
-  assert.deepEqual((await app.ask("GET /api/account", {}, viewer)).body, { exists: true, team: true, name: bob.name, role: "viewer" });
+  assert.deepEqual((await app.ask("GET /api/account", {}, viewer)).body, { exists: true, team: true, name: bob.name, role: "viewer", password: true });
   assert.equal((await post("team/invite", { email: bob.name, role: "admin" }, admin)).code, 409);
   assert.equal((await post("team/invite", { email: "carl@example.com", role: "owner" }, admin)).code, 400);
 });
 
 test("a viewer sees the treasury and changes nothing", async () => {
   assert.ok(await isIn(app, viewer));
-  const may = ["POST /api/account/sign-out", "POST /api/account/password"];
-  const open = ["POST /api/account/sign-up", "POST /api/account/sign-in", "POST /api/account/join", "POST /api/account/key"];
+  const may = ["POST /api/account/sign-out", "POST /api/account/password", "POST /api/account/wallet/link", "POST /api/account/wallet/unlink"];
+  const open = ["POST /api/account/sign-up", "POST /api/account/sign-in", "POST /api/account/join", "POST /api/account/key", "POST /api/account/wallet"];
   const asks = app.routes.filter((route) => route.startsWith("POST ") && !may.includes(route) && !open.includes(route));
   assert.ok(asks.length > 10);
   for (const route of [...asks, "GET /api/team"]) {
@@ -161,6 +162,48 @@ test("a viewer sees the treasury and changes nothing", async () => {
     assert.equal(reply.code, 403, route);
     assert.match(reply.body.error, /Ask an admin/, route);
   }
+});
+
+test("a wallet opens the server as the person who connected it, for as long as that person may", async () => {
+  const wallet = Keypair.random(), enter = async () => post("account/wallet", { transaction: await walletProof(app, wallet) }, {});
+  const link = async (password: string, headers: Headers) => post("account/wallet/link", { password, transaction: await walletProof(app, wallet) }, headers);
+  assert.equal((await enter()).code, 403);
+  assert.equal((await link("wrong", viewer)).code, 403);
+  const linked = await link(bob.password, viewer);
+  assert.equal(linked.code, 200, linked.body.error);
+  assert.ok(!(await isIn(app, viewer)));
+  viewer = cookies(linked);
+  assert.equal((await link(ada.password, admin)).code, 409, "two people with one wallet");
+  assert.equal((await link(ada.password, cookies(await withKey(app, owner)))).code, 409, "the owner's key is no person");
+  assert.ok(await isIn(app, admin));
+  const entered = await enter();
+  assert.equal(entered.code, 200, entered.body.error);
+  assert.deepEqual((await app.ask("GET /api/account", {}, cookies(entered))).body,
+    { exists: true, team: true, name: bob.name, role: "viewer", wallet: wallet.publicKey(), password: true });
+
+  // Shut out in Supabase itself, and let in again.
+  const { id: his } = await person(bob.name);
+  await inSupabase("PUT", `/admin/users/${his}`, { ban_duration: "9000h" });
+  assert.equal((await enter()).code, 403);
+  await inSupabase("PUT", `/admin/users/${his}`, { ban_duration: "none" });
+  // A new role keeps the wallet.
+  assert.equal((await post("team/role", { id: his, role: "admin" }, admin)).code, 200);
+  assert.equal((await app.ask("GET /api/account", {}, cookies(await enter()))).body.role, "admin");
+  assert.equal((await post("team/role", { id: his, role: "viewer" }, admin)).code, 200);
+  // An admin's link for a new password shuts the wallet out too, also one that is being connected at that moment.
+  const { token } = (await post("team/link", { id: his }, admin)).body;
+  viewer = await session(bob);
+  const late = link(bob.password, viewer);
+  assert.equal((await post("account/join", { token, password: bob.password }, {})).code, 200);
+  await late;
+  assert.equal((await enter()).code, 403);
+  viewer = await session(bob);
+  viewer = cookies(await link(bob.password, viewer));
+  assert.equal((await enter()).code, 200);
+  const off = await post("account/wallet/unlink", { password: bob.password }, viewer);
+  assert.equal(off.code, 200, off.body.error);
+  viewer = cookies(off);
+  assert.equal((await enter()).code, 403);
 });
 
 test("someone whom no admin let in has no access, whatever they wrote about themselves", async () => {

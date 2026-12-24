@@ -236,7 +236,7 @@ flowchart TD
 ```
 
 - **The first sign up** takes a one-time code that the server prints when it has no account. A server that already had a treasury prints one too, and keeps the treasury.
-- **The dashboard** signs in with the password. **The signer app and the scripts that hold the owner's key** sign a challenge with it, and do so again by themselves when the session has ended.
+- **The dashboard** signs in with the password or a Stellar wallet (SEP-10). **The signer app and the scripts that hold the owner's key** sign a challenge with it, and do so again by themselves when the session has ended.
 - **A server without a treasury knows no owner key,** so the signer app also needs the name and password for that one step.
 - **The check stands in front of all routes,** in `handle` in `server.ts`. A new route needs a session unless `OPEN` in `account.ts` lists it.
 
@@ -474,7 +474,7 @@ Mainnet is refused in `config.ts`.
 | Which treasury the signer app is connected to | `treasury.json` in the app's config folder | Connect again |
 | Money, limits and payees of the agent's purse | The purse contract | Like the treasury |
 | Agent's key, fee payer, transfers, withdrawals, payments, the purse's address, theft alarm, money history | `.local/<network>.json` on the server | The agent stops. A new server doesn't know the treasury: see [SECURITY.md](../SECURITY.md#in-an-emergency) |
-| Name, password hash | `.local/<network>-account.json` on the server | Sign up again with a new code. Deleting it on purpose [resets the password](../README.md#signing-in) |
+| Name, password hash, connected wallet | `.local/<network>-account.json` on the server | Sign up again with a new code. Deleting it on purpose [resets the password](../README.md#signing-in) |
 | Who did what | `.local/<network>-activity.jsonl` on the server | Nobody can tell any more who changed what. Nothing else depends on it |
 | People of a team, their roles and passwords | Supabase's database | Without any admin in it, the server prints a new code when it starts. The owner's key still signs in |
 | Sessions, wrong passwords, the setup code | The server's memory, sessions only as hashes | Sign in again |

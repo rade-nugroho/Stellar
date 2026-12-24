@@ -137,6 +137,13 @@ export const KNOWN = /known/, SESSION = /^(?!.*known)/;
 export const me = { name: "Ada", password: "correct horse battery" };
 export const signUp = (app: App, over: object = {}) => app.ask("POST /api/account/sign-up", { ...me, code: app.code(), ...over });
 export const signInTo = (app: App, over: object = {}, headers?: Headers) => app.ask("POST /api/account/sign-in", { ...me, ...over }, headers);
+/** What a wallet sends back: the server's challenge for `key`, signed by `signer`. */
+export async function walletProof(app: App, key: Keypair, signer = key, at = host(app)): Promise<string> {
+  const { transaction, network } = (await app.ask(`GET /api/account/wallet?address=${key.publicKey()}`, {}, { host: at })).body;
+  const tx = TransactionBuilder.fromXdr(transaction, network);
+  tx.sign(signer);
+  return tx.toXdr();
+}
 export const isIn = async (app: App, headers: Headers) => (await app.ask("GET /api/state", {}, headers)).code === 200;
 export const host = (app: App) => `127.0.0.1:${app.port}`;
 export async function withKey(app: App, key: Key, change: (proof: ReturnType<typeof signIn>) => object = (p) => p, at = host(app)) {

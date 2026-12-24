@@ -22,7 +22,8 @@ after(() => {
 
 // ---------- without a session ----------
 
-const OPEN = ["GET /api/account", "POST /api/account/sign-up", "POST /api/account/sign-in", "POST /api/account/join", "GET /api/account/challenge", "POST /api/account/key"];
+const OPEN = ["GET /api/account", "POST /api/account/sign-up", "POST /api/account/sign-in", "POST /api/account/join", "GET /api/account/challenge", "POST /api/account/key",
+  "GET /api/account/wallet", "POST /api/account/wallet"];
 
 test("every route asks for a session, except the ones that open it", async () => {
   for (const app of [empty, old]) {
