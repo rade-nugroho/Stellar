@@ -12,5 +12,5 @@
     "check:team": "node --test backend/test/supabase/*.test.ts",
     "check:contract": "cd smart-contract && cargo test && cargo clippy --all-targets -- -D warnings"
   },
-  "overrides": { "axios": "1.22.0" }
+  "overrides": { "axios": "1.22.0", "semver": "7.8.6" }
 }
