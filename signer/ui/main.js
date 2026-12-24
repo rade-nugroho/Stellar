@@ -38,7 +38,10 @@ function ask(request) {
   $("question").textContent = Ok ? "Sign this?" : "This app can't sign this";
   $("text").textContent = Ok ?? Err;
   $("approve").hidden = Ok === undefined;
-  $("check").hidden = Ok === undefined || !request.is_covered;
+  $("check").hidden = Ok === undefined || !(request.is_covered || request.is_solana);
+  $("what").textContent = request.is_solana
+    ? "Paste the address of your Solana wallet. This app checks that the account belongs to it. Take it from your own wallet, not from the web page."
+    : "Fill in the 8 missing characters, or paste the whole address. Take it from your own wallet, not from the web page.";
   $("missing").value = "";
   say("");
   // A click meant for something else must not land on a button that just appeared.
