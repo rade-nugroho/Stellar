@@ -154,6 +154,9 @@ function drawing(state: Live, list: Movement[], paid: Movement[], gone: bigint, 
   return { spots, edges, height, isWide };
 }
 
+/** The whole map, with room below it for the buttons. */
+const WHOLE = { padding: { top: "8px", bottom: "48px", x: "4px" }, maxZoom: 1 } as const;
+
 export default function Flow() {
   const { state, gone } = useTreasury();
   const money = useMoney(state.balance);
@@ -187,7 +190,7 @@ export default function Flow() {
     .sort((a, b) => b.at - a.at);
 
   /** A wide map is shown whole. A narrow one starts at the top in full size, or nobody could read it. */
-  const show = () => void (isWide ? flow.current?.fitView({ padding: 0.04, maxZoom: 1 }) : flow.current?.setViewport({ x: 0, y: 4, zoom }));
+  const show = () => void (isWide ? flow.current?.fitView(WHOLE) : flow.current?.setViewport({ x: 0, y: 4, zoom }));
   useEffect(() => setMoved({}), [isWide]);
   useEffect(() => {
     const frame = requestAnimationFrame(show);
@@ -240,7 +243,7 @@ export default function Flow() {
               >
                 <Controls orientation="horizontal" position="bottom-left" showInteractive={false} onFitView={() => {
                   setMoved({});
-                  requestAnimationFrame(() => void flow.current?.fitView({ padding: 0.04, maxZoom: 1, duration: 300 }));
+                  requestAnimationFrame(() => void flow.current?.fitView({ ...WHOLE, duration: 300 }));
                 }}>
                   {document.fullscreenEnabled && (
                     <ControlButton title="Full screen" aria-label="Full screen" onClick={() => void (isFull ? document.exitFullscreen() : map.current?.requestFullscreen())}>
@@ -268,7 +271,7 @@ export default function Flow() {
           </div>
         </div>
       </section>
-      <VStack gap={3} as="section">
+      <section className="group">
         <HStack justify="between" align="center" gap={3} wrap="wrap">
           <Heading level={2}>{chosen ? `Payments of ${chosen.data.title}` : "Money in and out"}</Heading>
           {chosen
@@ -289,7 +292,7 @@ export default function Flow() {
           />
         ) : <Payments list={shown.slice(0, 100)} />}
         {shown.length > 100 && <About>The newest 100 of {shown.length} payments.</About>}
-      </VStack>
+      </section>
     </VStack>
   );
 }

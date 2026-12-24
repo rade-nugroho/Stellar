@@ -111,7 +111,7 @@ const Sums = ({ title, rows, worth, children }: {
   worth?: bigint;
   children?: ReactNode;
 }) => (
-  <Card padding={5} className="sums">
+  <Card padding={6} className="sums">
     <VStack gap={4}>
       <Heading level={2}>{title}</Heading>
       <dl>
@@ -448,11 +448,13 @@ export function Rules() {
         </>
       }>
         {state.wallets.map((w) => (
-          <VStack key={w.domain} gap={2} hAlign="start">
-            {state.wallets.length > 1 && <Heading level={3}>{w.name}</Heading>}
+          <VStack key={w.domain} gap={2} hAlign="start" className="wallet">
+            <HStack gap={2} align="center" wrap="wrap">
+              {state.wallets.length > 1 && <Heading level={3}>{w.name}</Heading>}
+              <Badge variant={w.approved ? "success" : "warning"} label={w.approved ? "Approved" : "Not approved"} />
+            </HStack>
             <WalletAddress wallet={w} />
             <About>Below {usd(units(w.floor))}, the agent fills it up to {usd(units(w.target))}.</About>
-            <Badge variant={w.approved ? "success" : "warning"} label={w.approved ? "Approved" : "Not approved"} />
             <Button
               label={w.approved ? "Remove this wallet" : "Approve this wallet"}
               isDisabled={!canAct}
