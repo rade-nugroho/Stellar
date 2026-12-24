@@ -5,12 +5,19 @@ use reqwest::{Client, Url, redirect::Policy};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{sync::Mutex, time::Duration};
-use stellar_xdr::ScAddress;
+use stellar_xdr::{
+    ContractDataDurability, ContractExecutable, LedgerEntryData, LedgerKey, LedgerKeyContractData,
+    Limits, ReadXdr, ScAddress, ScVal, WriteXdr,
+};
 
 const TESTNET: &str = "Test SDF Network ; September 2015";
 const TESTNET_RPC: &str = "https://soroban-testnet.stellar.org";
 /// Circle's USDC on testnet.
 const TESTNET_USDC: &str = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
+/// Circle's bridge on testnet.
+const TESTNET_MESSENGER: &str = "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP";
+/// The SHA-256 of the treasury contract that this app was written for. The README has it too, and CI builds it.
+const TREASURY_WASM: &str = "de2deaa4afbccec385408725870b2ccfa1c0760aa7bd2e46ac5cb53acbfa0eb7";
 
 /// The one treasury this app signs for. Fixed when connecting.
 #[derive(Clone, Serialize, Deserialize)]
@@ -105,6 +112,67 @@ async fn state(server: &str, key: &Key) -> Result<State, String> {
     ask(server, "state", None, key).await
 }
 
+/// Where Stellar keeps a contract's code and settings.
+fn instance_key(treasury: &str) -> Result<String, String> {
+    let key = LedgerKey::ContractData(LedgerKeyContractData {
+        contract: treasury
+            .parse()
+            .map_err(|_| "The server named a broken treasury address.")?,
+        key: ScVal::LedgerKeyContractInstance,
+        durability: ContractDataDurability::Persistent,
+    });
+    key.to_xdr_base64(Limits::none()).map_err(|e| e.to_string())
+}
+
+/// Whether `entry`, as Stellar has it, is our treasury contract with Circle's USDC and bridge, and `owner`'s. The
+/// server creates the treasury, and nobody can change these later: a false bridge would get all the money.
+fn check_treasury(entry: &str, treasury: &str, owner: &str) -> Result<(), String> {
+    let limits = Limits {
+        depth: 100,
+        len: 100_000,
+    };
+    let entry = LedgerEntryData::from_xdr_base64(entry, limits)
+        .map_err(|_| "Stellar's answer about the treasury is damaged.")?;
+    let LedgerEntryData::ContractData(data) = entry else {
+        return Err("The server's treasury is not a contract.".into());
+    };
+    let ScVal::ContractInstance(instance) = data.val else {
+        return Err("The server's treasury is not a contract.".into());
+    };
+    if data.contract.to_string() != treasury {
+        return Err("Stellar answered about another contract. Try again.".into());
+    }
+    let setting = |name: &str| {
+        let is_it = |key: &ScVal| matches!(key, ScVal::Vec(Some(v)) if matches!(v.as_slice(), [ScVal::Symbol(s)] if s.to_string() == name));
+        instance
+            .storage
+            .iter()
+            .flat_map(|all| all.iter())
+            .find(|one| is_it(&one.key))
+            .map(|one| &one.val)
+    };
+    let is_at = |name: &str, address: &str| matches!(setting(name), Some(ScVal::Address(a)) if a.to_string() == address);
+    let warning = |what: &str| {
+        Err(format!(
+            "Do not use this treasury: {what}. Its server may be hacked."
+        ))
+    };
+    if !matches!(&instance.executable, ContractExecutable::Wasm(hash) if hash.to_string() == TREASURY_WASM)
+    {
+        return Err("This treasury does not run the contract that this app knows. Its server may be hacked, or this app is older or newer than the treasury.".into());
+    }
+    if !matches!(setting("Owner"), Some(ScVal::Bytes(b)) if hex::encode(b.as_slice()) == owner) {
+        return warning("on Stellar it belongs to another key");
+    }
+    if !is_at("Usdc", TESTNET_USDC) {
+        return warning("it does not hold Circle's USDC");
+    }
+    if !is_at("Messenger", TESTNET_MESSENGER) {
+        return warning("its bridge is not Circle's");
+    }
+    Ok(())
+}
+
 /// Joins the treasury on `server` that `key` owns, or creates it if there is none. A server without a treasury
 /// knows no owner key yet, so that takes the name and password of its account.
 pub async fn connect(server: &str, key: &Key, name: &str, password: &str) -> Result<Pairing, String> {
@@ -134,8 +202,20 @@ pub async fn connect(server: &str, key: &Key, name: &str, password: &str) -> Res
     if status.owner != key.hash() {
         return Err("The treasury on this server belongs to another key.".into());
     }
-    if now.passphrase == TESTNET && status.usdc != TESTNET_USDC {
-        return Err("This treasury does not hold Circle's USDC.".into());
+    if now.passphrase == TESTNET {
+        // Asks Stellar, because the server could say anything.
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "getLedgerEntries", "params": { "keys": [instance_key(&treasury)?] } });
+        let (reply, _) = send(TESTNET_RPC, Some(&body), None).await?;
+        let entry = reply["result"]["entries"][0]["xdr"]
+            .as_str()
+            .ok_or("Stellar does not know this treasury yet. Try again in a minute.")?;
+        check_treasury(entry, &treasury, &key.hash())?;
+        if status.usdc != TESTNET_USDC {
+            return Err("This treasury does not hold Circle's USDC.".into());
+        }
+    } else if !here {
+        // Nothing can be checked on an unknown network. The local one is for tests on this computer.
+        return Err("This server is not on Stellar's testnet.".into());
     }
     Ok(Pairing { server, treasury, usdc: status.usdc, passphrase: now.passphrase })
 }
@@ -220,6 +300,85 @@ mod tests {
             let error = block_on(connect(server, &key, "", "")).err().unwrap();
             assert!(error.starts_with("Use https") || error.starts_with("Enter an address"), "{server}: {error}");
         }
+    }
+
+    /// The treasury in the README, as Stellar's testnet has it.
+    const REAL: &str = "CCTPQF7HL2HFQ74JIWOEXCWACVT3KNGOQGR43GGVBJNBFWB5YUFK3AIM";
+    const REAL_ENTRY: &str = include_str!("treasury.xdr");
+
+    /// The same entry after `change`, and its owner.
+    fn changed(change: impl Fn(&mut stellar_xdr::ScContractInstance)) -> String {
+        let mut entry =
+            LedgerEntryData::from_xdr_base64(REAL_ENTRY.trim(), Limits::none()).unwrap();
+        let LedgerEntryData::ContractData(data) = &mut entry else {
+            panic!()
+        };
+        let ScVal::ContractInstance(instance) = &mut data.val else {
+            panic!()
+        };
+        change(instance);
+        entry.to_xdr_base64(Limits::none()).unwrap()
+    }
+    fn set(instance: &mut stellar_xdr::ScContractInstance, name: &str, to: ScVal) {
+        let mut all = instance.storage.take().unwrap().0.into_vec();
+        let one = all.iter_mut().find(|one| matches!(&one.key, ScVal::Vec(Some(v)) if matches!(&v[0], ScVal::Symbol(s) if s.to_string() == name)));
+        one.unwrap().val = to;
+        instance.storage = Some(stellar_xdr::ScMap(all.try_into().unwrap()));
+    }
+
+    #[test]
+    fn only_our_contract_with_circles_bridge_is_accepted() {
+        let owner = std::cell::RefCell::new(String::new());
+        changed(|i| {
+            let all = i.storage.as_ref().unwrap();
+            let one = all.iter().find(|one| matches!(&one.key, ScVal::Vec(Some(v)) if matches!(&v[0], ScVal::Symbol(s) if s.to_string() == "Owner")));
+            let ScVal::Bytes(hash) = &one.unwrap().val else {
+                panic!()
+            };
+            *owner.borrow_mut() = hex::encode(hash.as_slice());
+        });
+        let owner = owner.into_inner();
+        check_treasury(REAL_ENTRY.trim(), REAL, &owner).unwrap();
+
+        let refusal = |entry: &str| check_treasury(entry, REAL, &owner).unwrap_err();
+        let stranger = || ScVal::Address(REAL.parse().unwrap());
+        assert!(
+            refusal(&changed(|i| set(i, "Messenger", stranger())))
+                .contains("bridge is not Circle's")
+        );
+        assert!(refusal(&changed(|i| set(i, "Usdc", stranger()))).contains("Circle's USDC"));
+        assert!(
+            refusal(&changed(
+                |i| i.executable = ContractExecutable::Wasm(stellar_xdr::Hash([7; 32]))
+            ))
+            .contains("does not run the contract")
+        );
+        assert!(
+            refusal(&changed(|i| i.executable = ContractExecutable::StellarAsset))
+                .contains("does not run the contract")
+        );
+        assert!(refusal(&changed(|i| i.storage = None)).contains("another key"));
+        assert!(refusal("junk").contains("damaged"));
+        assert!(
+            check_treasury(REAL_ENTRY.trim(), REAL, &"0".repeat(64))
+                .unwrap_err()
+                .contains("another key")
+        );
+        assert!(
+            check_treasury(REAL_ENTRY.trim(), TESTNET_MESSENGER, &owner)
+                .unwrap_err()
+                .contains("another contract")
+        );
+        assert_eq!(
+            instance_key(REAL).unwrap(),
+            "AAAABgAAAAGm+BfnXo5Yf4lFnEuKwBVntTTOgaPNmNUKWhLYPcUKrQAAABQAAAAB"
+        );
+    }
+
+    /// CI builds the contract and compares it with the README.
+    #[test]
+    fn the_readme_names_the_same_contract() {
+        assert!(include_str!("../../README.md").contains(TREASURY_WASM));
     }
 
     /// A server that says what it is told to say, and remembers what it got.
