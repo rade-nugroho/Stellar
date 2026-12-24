@@ -117,7 +117,11 @@ export interface Ai {
   maxTokens: number;
 }
 export const open = (ai: Ai) =>
-  new ChatOpenRouter({ model: ai.model, apiKey: ai.key, baseURL: ai.url, maxTokens: ai.maxTokens, maxRetries: ai.maxRetries });
+  new ChatOpenRouter({
+    model: ai.model, apiKey: ai.key, baseURL: ai.url, maxTokens: ai.maxTokens, maxRetries: ai.maxRetries,
+    // Only to those who neither keep what we send nor train on it. Without one the fixed rule decides.
+    provider: { zdr: true, data_collection: "deny" },
+  });
 
 /**
  * A model's words, fit for the page: one line, without characters that hide or reorder text. Undefined when nothing is

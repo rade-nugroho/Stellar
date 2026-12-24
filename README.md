@@ -220,7 +220,8 @@ All optional. To change one, copy `.env.example` to `.env.local`, which git igno
 | `BASE_RPC` and so on | Another server to read that chain from | a public one |
 | `AGENT_INTERVAL_MS` | How often the agent looks | `5000` |
 | `OPENROUTER_API_KEY` | **Secret.** Lets a deep agent pick the amount. `npm run demo` prefers a key your shell already exports | empty |
-| `OPENROUTER_MODEL` | Which model | `deepseek/deepseek-v4.1-flash-1214` |
+| `OPENROUTER_MODEL` | Which model. It needs a provider without data retention: [the list](https://openrouter.ai/api/v1/endpoints/zdr) | `deepseek/deepseek-v4.1-flash-1214` |
+| `OPENROUTER_REGION` | `eu` or `us` keeps the requests in that region. Needs a Business plan at OpenRouter. **Not tried** | empty: anywhere |
 | `AI_TIMEOUT_MS`, `AI_MAX_RETRIES` | How long the model may take for one amount or one text, and how often a failed request is repeated | `60000`, `1` |
 | `AI_MAX_CALLS`, `AI_MAX_TOKENS` | The most answers for one amount, and the longest answer in tokens | `8`, `4000` |
 | `DOMAIN` | The server's name on the internet, such as `treasury.example.com`, when a proxy in front speaks https. See [Deployment](document/deployment.md#on-a-server) | empty |
