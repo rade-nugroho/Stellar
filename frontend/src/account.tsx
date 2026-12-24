@@ -1,4 +1,4 @@
-// Signing in to this server. That shows the dashboard and never moves money, which takes the owner key.
+// Signing in to this server. That shows the dashboard and never moves money out of the treasury, which takes the owner key.
 import { useRef, useState, type FormEvent } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -121,9 +121,9 @@ export function SignedOut({ isNew, isTeam, isExpired, refresh }: { isNew: boolea
         <VStack gap={2}>
           <Heading level={1} id="title" tabIndex={-1}>{isNew ? "Create your account" : "Sign in"}</Heading>
           <About>
-            {isNew ? `${isTeam ? "You become the first admin of this server, and can invite others then" : "This server has one account, and it is yours"}. It shows you the dashboard. Moving money still takes your owner key.`
-              : isTeam ? "This opens the dashboard. Moving money still takes the owner key."
-              : "This opens the dashboard. Moving money still takes your owner key."}
+            {isNew ? `${isTeam ? "You become the first admin of this server, and can invite others then" : "This server has one account, and it is yours"}. It shows you the dashboard. Moving money out of the treasury still takes your owner key.`
+              : isTeam ? "This opens the dashboard. Moving money out of the treasury still takes the owner key."
+              : "This opens the dashboard. Moving money out of the treasury still takes your owner key."}
           </About>
         </VStack>
         {isExpired && !isNew && <Banner status="info" title="Your session has ended" description="Sign in again to go on. Your treasury and your agent are not affected." />}
@@ -156,7 +156,7 @@ export function Join({ token, onDone }: { token: string; onDone: () => Promise<v
         <VStack gap={2}>
           <Heading level={1} id="title" tabIndex={-1}>Choose your password</Heading>
           <About>
-            An admin gave you access to this treasury's dashboard. Moving money still takes the owner key.{" "}
+            An admin gave you access to this treasury's dashboard. Moving money out of the treasury still takes the owner key.{" "}
             <Link href="/docs#questions/data" hasUnderline>What is kept about you</Link>
           </About>
         </VStack>
@@ -225,7 +225,7 @@ export function AccountSettings() {
   const { mine, locked, account: { name, team, role, wallet, password } } = useTreasury();
   const [open, setOpen] = useState<keyof typeof DIALOGS>();
   return (
-    <Group title="Account" about={<About>Signing in shows this dashboard. It can't move money: that takes your owner key.</About>}>
+    <Group title="Account" about={<About>Signing in shows this dashboard. It can't move money out of the treasury: that takes your owner key.</About>}>
       <Row
         label={name ? `Signed in as ${name}${team ? `, ${role}` : ""}` : "Signed in with the owner key"}
         note={(mine || locked) && (hasPassword() ? "Signing out locks your owner key, which stays in this browser."

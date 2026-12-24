@@ -1,5 +1,5 @@
 // Who may use this server: one account or a team (team.ts), their sessions, and what slows down guessing. A session
-// shows the treasury and passes on requests. It moves no money: that takes the owner's signature, which the contract checks.
+// shows the treasury and passes on requests. It moves no money out of the treasury: that takes the owner's signature, which the contract checks.
 import { createHmac, hash, randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";

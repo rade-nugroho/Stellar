@@ -73,7 +73,7 @@
         <rdfs:label>A copy of the page asks the owner to sign in</rdfs:label>
         <rdfs:comment>It passes on what it gets.</rdfs:comment>
         <result>limited</result>
-        <left>A stolen password opens the dashboard and moves no money. A signature made for the copy opens nothing here.</left>
+        <left>A stolen password opens the dashboard and moves no money out of the treasury. A signature made for the copy opens nothing here.</left>
     </owl:NamedIndividual>
 
     <owl:NamedIndividual rdf:about="https://raw.githubusercontent.com/rade-nugroho/tyche/main/document/mitre/tyche.owl#HijackedPackage">
