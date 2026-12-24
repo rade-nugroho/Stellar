@@ -143,7 +143,7 @@ export const developers: Record<string, Page> = {
             The desktop app that holds the owner key. You need Rust, Node.js and, on a Mac, Xcode's command line tools. The
             first build takes about four minutes.
           </P>
-          <Code label="Terminal">{`cd signer && npx --yes @tauri-apps/cli@2 build --bundles app\nopen "target/release/bundle/macos/Treasury Signer.app"`}</Code>
+          <Code label="Terminal">{`cd signer && npx --yes @tauri-apps/cli@2.13.0 build --bundles app\nopen "target/release/bundle/macos/Treasury Signer.app"`}</Code>
           <P>
             On Windows, use <C>--bundles nsis</C> to make an installer. Neither Apple nor Microsoft has signed the app, so
             build it on the computer that will use it.
