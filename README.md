@@ -194,7 +194,7 @@ A small desktop app (Tauri, in [`signer/`](signer)) that holds the owner key. **
 You need Rust, Node.js and, on a Mac, Xcode's command line tools. The first build takes about four minutes.
 
 ```bash
-cd signer && npx --yes @tauri-apps/cli@2.13.1 build --bundles app
+cd signer && npx --yes @tauri-apps/cli@2.13.0 build --bundles app
 ```
 
 ```bash
@@ -353,7 +353,7 @@ Each fix rated Medium or High has a test that failed before it.
 
 ### Known limits
 
-- **The purse has limits of its own.** The theft alarm does not watch it, the signer app can't check that an address is the purse, and x402 has no refunds. [SECURITY.md](SECURITY.md#known-limits) has the details.
+- **The purse has limits of its own.** The theft alarm does not watch it, and x402 has no refunds. The signer app can tell a false purse only on testnet. [SECURITY.md](SECURITY.md#known-limits) has the details.
 - **The contract cannot see other chains.** The cap is only right if the owner records returns honestly, from their own books.
 - **The daily limits reset at midnight UTC,** so up to twice the limit can move around midnight.
 - **One key is the owner.** There is no multisig, no waiting time for large withdrawals or new limits, and no second recovery key.
