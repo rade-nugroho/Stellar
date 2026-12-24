@@ -204,7 +204,7 @@ const others = createServer(async (req, res) => {
   let body = "";
   for await (const chunk of req) body += chunk;
   const answer = (code: number, x: unknown) => res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(x));
-  if (body) return answer(200, { result: JSON.parse(body).method === "eth_blockNumber" ? "0x1000" : "0x0" });
+  if (body) return answer(200, { result: JSON.parse(body).method === "eth_getBlockByNumber" ? { number: "0x1000", timestamp: "0xffffffff" } : "0x0" });
   if (!req.url!.includes("/fees/")) return answer(404, {});
   outside.asked++;
   if (outside.fee === undefined) return void req.socket.destroy();
@@ -288,6 +288,9 @@ const address = () => contract(next++);
 test("search engines get whole addresses", async () => {
   const robots = await fetch(`http://127.0.0.1:${port}/robots.txt`);
   assert.match(await robots.text(), new RegExp(`Disallow: /api/\nSitemap: http://127.0.0.1:${port}/sitemap.xml`));
+  const contact = await fetch(`http://127.0.0.1:${port}/.well-known/security.txt`);
+  assert.match(contact.headers.get("content-type")!, /^text\/plain/);
+  assert.match(await contact.text(), /^Contact: https:\/\/\S+\nExpires: \d{4}-\d\d-\d\dT[\d:]+Z\n/);
   const map = await fetch(`http://127.0.0.1:${port}/sitemap.xml`);
   assert.match(await map.text(), new RegExp(`<loc>http://127.0.0.1:${port}/docs</loc>`));
 });

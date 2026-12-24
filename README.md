@@ -359,7 +359,7 @@ Each fix rated Medium or High has a test that failed before it.
 - **The contract cannot see other chains.** The cap is only right if the owner records returns honestly, from their own books.
 - **The daily limits reset at midnight UTC,** so up to twice the limit can move around midnight.
 - **One key is the owner.** There is no multisig, no waiting time for large withdrawals or new limits, and no second recovery key.
-- **The agent believes one server per chain and Circle's API.** On most chains it reads the newest block, not a final one. A wrong answer makes it send too much or nothing, inside the contract's limits. While one chain can't be read, the others go on.
+- **The agent believes one server per chain and Circle's API.** On most chains it reads the newest block, not a final one, and none that is more than ten minutes old. A wrong answer makes it send too much or nothing, inside the contract's limits. While one chain can't be read, the others go on.
 - **There is no upgrade function.** If Circle replaces its bridge contract, the owner withdraws and creates a new treasury.
 - **An owner signature stays valid for about five minutes,** even if sending it failed. Anyone who has it can still send it in that time, but only once. An older unfreeze can undo a newer freeze that way: see [SECURITY.md](SECURITY.md#in-an-emergency).
 - **The server's memory of withdrawals is a file in `.local/`.** If it is lost, look up the address before you repeat a withdrawal.

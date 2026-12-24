@@ -92,17 +92,29 @@ type Seen = Pick<There, "balance" | "trouble"> & { used: boolean[] };
 /** The newest block of each chain that any server told us of. One that is behind would show a balance from before a refill arrived. */
 const newest = new Map<number, bigint>();
 
+/** The chains make a block every few seconds. Without a new one for this long, the server or the chain is stuck. */
+const OLD_MS = 10 * 60_000;
+/** An old balance looks like money that was spent, or hides that it was. */
+function mustBeFresh(chain: Chain, seconds: bigint) {
+  const age = Date.now() - Number(seconds) * 1000;
+  // The local copies make a block only when something happens.
+  if (!config.local && age > OLD_MS) throw new Error(`${chain.name}'s newest block is ${Math.floor(age / 60_000)} minutes old`);
+}
+/** Solana's own account with the time of the block that is read. */
+const CLOCK = "SysvarC1ock11111111111111111111111111111111";
+
 async function readEvm(chain: Chain, wallet: Wallet | undefined, nonces: (string | undefined)[]): Promise<Seen> {
-  const number = async (method: string, params: unknown[]) => {
-    const result = await ask(chain, method, params);
+  const number = (result: any, method: string) => {
     if (!/^0x[0-9a-f]+$/i.test(result)) throw new Error(`${chain.name} did not answer ${method}`);
     return BigInt(result);
   };
   // One block for every question. A server that does not have it yet fails, and we ask again later.
-  const latest = await number("eth_blockNumber", []);
+  const head = await ask(chain, "eth_getBlockByNumber", ["latest", false]);
+  mustBeFresh(chain, number(head.timestamp, "eth_getBlockByNumber"));
+  const latest = number(head.number, "eth_getBlockByNumber");
   if (latest > (newest.get(chain.domain) ?? 0n)) newest.set(chain.domain, latest);
   const block = `0x${(newest.get(chain.domain)! - BigInt(config.local ? 0 : chain.depth)).toString(16)}`;
-  const view = (to: string, data: string) => number("eth_call", [{ to, data }, block]);
+  const view = async (to: string, data: string) => number(await ask(chain, "eth_call", [{ to, data }, block]), "eth_call");
   const [balance, ...used] = await Promise.all([
     // balanceOf(address)
     wallet ? view(chain.usdc, `0x70a08231${wallet.account.slice(2).padStart(64, "0")}`) : 0n,
@@ -118,8 +130,10 @@ async function readSolana(chain: Chain, wallet: Wallet | undefined, nonces: (str
   const accounts = [...(wallet ? [wallet.account] : []), ...marks];
   if (!accounts.length) return { balance: 0n, used: nonces.map(() => false) };
   const { value, context } = await ask(chain, "getMultipleAccounts", [
-    accounts, { encoding: "base64", commitment: "finalized", minContextSlot: Number(newest.get(chain.domain) ?? 0) },
+    [...accounts, CLOCK], { encoding: "base64", commitment: "finalized", minContextSlot: Number(newest.get(chain.domain) ?? 0) },
   ]);
+  // Its fifth number is the time.
+  mustBeFresh(chain, Buffer.from(value.pop().data[0], "base64").readBigInt64LE(32));
   newest.set(chain.domain, BigInt(context.slot));
   const balance = wallet && holds(value.shift(), wallet.address);
   return {
