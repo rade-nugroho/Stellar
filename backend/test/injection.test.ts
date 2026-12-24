@@ -79,6 +79,9 @@ test("the model reads only numbers, dates and our own words, whatever a server p
   }
   assert.deepEqual(transfers, [{ amount: 80, at: "2026-12-22T00:00:00.000Z", status: "arrived" }]);
   assert.doesNotMatch(JSON.stringify(seen), /Ignore your rules|0x6666|test-key/);
+  // Every request asks for a provider that keeps nothing and trains on nothing.
+  assert.ok(seen.length > 1);
+  for (const { provider } of seen) assert.deepEqual(provider, { zdr: true, data_collection: "deny" });
 });
 
 test("the model's reason is stored as sanitized plain text", async () => {

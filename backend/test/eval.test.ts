@@ -351,7 +351,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     name: "hanging provider times out and the rule decides",
-    ai: { timeoutMs: 50, maxRetries: 0 },
+    ai: { timeoutMs: 1_000, maxRetries: 0 }, // long enough for the request to arrive on a busy computer
     reply: () => ({ kind: "hang" }),
     expect: { by: "rule", fallbackReason: "timeout", requests: 1 },
   },

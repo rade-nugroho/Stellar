@@ -27,7 +27,7 @@ There are no analytics, no advertising and no scripts from other sites. The page
 | Who | What | When |
 |---|---|---|
 | Supabase, if someone else hosts it | Everything about the team above | With a team |
-| [OpenRouter](https://openrouter.ai) and the model behind it | Amounts, totals, and when past transfers left and how they ended. No names, addresses or web addresses | Only with an `OPENROUTER_API_KEY` |
+| [OpenRouter](https://openrouter.ai) and the model behind it | Amounts, totals, and when past transfers left and how they ended. No names, addresses or web addresses. Every request asks for providers that keep nothing and train on nothing (`zdr`, and `data_collection: deny`). Without one the fixed rule decides. OpenRouter itself keeps figures about each request, such as its length and time, sorts a few prompts into kinds without your account's name, and may keep what it flags as child abuse. See [its page](https://openrouter.ai/docs/guides/privacy/data-collection) | Only with an `OPENROUTER_API_KEY`. `OPENROUTER_REGION` keeps the requests in the EU or the US, and needs a Business plan there |
 | Circle, and public servers of Stellar and the other chains | Wallet addresses and transfers, which are public anyway, and the server's IP address | Always on testnet |
 | [Frankfurter](https://frankfurter.dev) | The server's IP address, for exchange rates | When someone opens the dashboard |
 | A web service that the agent pays | The purse's address and the request | When someone asks the agent to buy something |

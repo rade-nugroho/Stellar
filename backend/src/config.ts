@@ -60,6 +60,9 @@ const auth = env.SUPABASE_AUTH_URL?.trim().replace(/\/+$/, ""), key = env.SUPABA
 if (!auth !== !key) throw new Error("Set both SUPABASE_AUTH_URL and SUPABASE_SERVICE_KEY, or neither");
 if (auth && !/^https?:\/\/[^\s?#@]+$/.test(auth)) throw new Error("SUPABASE_AUTH_URL must be an address such as http://supabase-auth:9999");
 
+const region = env.OPENROUTER_REGION?.trim().toLowerCase();
+if (region && region !== "eu" && region !== "us") throw new Error("OPENROUTER_REGION must be eu or us, or empty");
+
 export const config = {
   local,
   network,
@@ -78,6 +81,8 @@ export const config = {
   everyMs: whole("AGENT_INTERVAL_MS", 5_000, 100, 3_600_000),
   ai: {
     key: env.OPENROUTER_API_KEY,
+    /** OpenRouter refuses a request there rather than let it leave the region. */
+    url: region && `https://${region}.openrouter.ai/api/v1`,
     model: env.OPENROUTER_MODEL?.trim() || "deepseek/deepseek-v4.1-flash-1214",
     timeoutMs: whole("AI_TIMEOUT_MS", 60_000, 1_000, 600_000),
     maxRetries: whole("AI_MAX_RETRIES", 1, 0, 5),
