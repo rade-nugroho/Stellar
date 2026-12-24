@@ -126,7 +126,7 @@ async function world(o: Options = {}) {
       app.kill("SIGKILL");
       await gone;
       for (const server of servers) server.close().closeAllConnections();
-      rmSync(file, { force: true });
+      for (const one of [file, ...["-activity.jsonl", "-setup-code"].map((end) => join(folder, network + end))]) rmSync(one, { force: true });
     },
   };
 }

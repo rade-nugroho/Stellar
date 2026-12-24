@@ -1,7 +1,7 @@
 // Who may use this server: one account or a team (team.ts), their sessions, and what slows down guessing. A session
 // shows the treasury and passes on requests. It moves no money out of the treasury: that takes the owner's signature, which the contract checks.
 import { createHmac, hash, randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
@@ -41,13 +41,25 @@ async function exists(): Promise<boolean> {
   if (!config.team) return Boolean(account);
   return (hasAdmin ||= (await team.people()).some((one) => one.role === "admin"));
 }
-/** Whoever reads the server's log may sign up, so that a stranger can't come first. */
+/** Whoever reads the server's log may sign up, so that a stranger can't come first. A restart keeps the code. */
 let setupCode: string | undefined;
+const setupFile = resolve(import.meta.dirname, `../../.local/${config.network}-setup-code`);
+function dropCode() {
+  setupCode = undefined;
+  rmSync(setupFile, { force: true });
+}
 export async function announce() {
-  if (setupCode || (await exists())) return;
+  if (setupCode) return;
+  if (await exists()) return dropCode();
   if (setupCode) return; // while this one asked
-  setupCode = random(10).match(/.{4}/g)!.join("-");
-  console.log(`No account yet. Open the dashboard and sign up with this one-time code: ${setupCode}`);
+  const kept = existsSync(setupFile) ? readFileSync(setupFile, "utf8") : "";
+  // One that was cut off while writing could be guessed.
+  setupCode = /^([0-9a-f]{4}-){4}[0-9a-f]{4}$/.test(kept) ? kept : random(10).match(/.{4}/g)!.join("-");
+  if (setupCode !== kept) writeFileSync(setupFile, setupCode, { mode: 0o600 });
+  const { domain, host, port } = config;
+  const here = domain ? `https://${domain}` : `http://${["0.0.0.0", "::"].includes(host) ? "127.0.0.1" : host.includes(":") ? `[${host}]` : host}:${port}`;
+  // Browsers keep what follows the # to themselves.
+  console.log(`No account yet. Open ${here}/dashboard#setup=${setupCode} to sign up, or use this one-time code: ${setupCode}`);
 }
 
 const derive = promisify<string, string, number, ScryptOptions, Buffer>(scrypt);
@@ -355,14 +367,14 @@ export const accountRoutes = (isOwner: (key: string) => Promise<boolean>) => ({
       const password = wallet ? "" : newPassword(body.password);
       if (wallet) keep({ name: `${wallet.slice(0, 4)}…${wallet.slice(-4)}`, wallet, marks: random(32) });
       else if (config.team) {
-        if (await exists()) setupCode = undefined; // someone made an admin in Supabase
+        if (await exists()) dropCode(); // someone made an admin in Supabase
         taken();
         person = await team.add(body.name, password, "admin");
         hasAdmin = true;
       } else {
         keep(await newAccount(toName(body.name), password));
       }
-      setupCode = undefined;
+      dropCode();
     } finally {
       isSigningUp = false;
     }

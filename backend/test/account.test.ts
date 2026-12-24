@@ -1,6 +1,6 @@
 // Without a session the server says nothing and does nothing. Real requests against the real server (app.ts).
 import assert from "node:assert/strict";
-import { readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { Networks } from "@stellar/stellar-sdk";
@@ -73,6 +73,27 @@ test("signing up takes the code from the server's log", async () => {
   assert.deepEqual((await old.ask("GET /api/account")).body, { exists: false, team: false });
 });
 
+test("the log has a link that fills in the code", async () => {
+  await Promise.all([old.printed(), served.printed()]);
+  assert.ok(old.said.includes(` http://127.0.0.1:${old.port}/dashboard#setup=${old.code()} `), old.said);
+  assert.ok(served.said.includes(` https://treasury.example.com/dashboard#setup=${served.code()} `), served.said);
+});
+
+test("the code stays the same when the server starts again, until someone signs up", async () => {
+  const code = (await old.printed())!;
+  assert.equal(statSync(old.setup).mode & 0o777, 0o600);
+  await old.stop();
+  await old.start();
+  assert.equal(await old.printed(), code);
+  // A file that was cut off must not let everyone in.
+  await old.stop();
+  writeFileSync(old.setup, "");
+  await old.start();
+  assert.match((await old.printed())!, /^([0-9a-f]{4}-){4}[0-9a-f]{4}$/);
+  assert.notEqual(old.code(), code);
+  for (const wrong of ["", code]) assert.equal((await signUp(old, { code: wrong })).code, 403);
+});
+
 test("the first sign up claims the server, and an old treasury stays as it was", async () => {
   // Two at once with the right code: one wins.
   const both = await Promise.all([signUp(old), signUp(old, { name: "Eve" })]);
@@ -82,6 +103,7 @@ test("the first sign up claims the server, and an old treasury stays as it was",
   assert.equal((await old.ask("GET /api/state", {}, session)).body.treasury, treasury);
   assert.equal((await signUp(old, { name: "Eve" })).code, 409);
   assert.deepEqual((await old.ask("GET /api/account")).body, { exists: true, team: false });
+  assert.ok(!existsSync(old.setup));
   assert.equal(typeof (await old.ask("GET /api/account", {}, session)).body.name, "string");
   if (won === both[1]) me.name = "Eve";
 });
@@ -243,6 +265,7 @@ test("a lost password: without the account's file the server starts with a new c
   await old.stop();
   rmSync(old.file("-account"));
   await old.start();
+  await old.printed();
   assert.equal((await signUp(old, { code: empty.code() })).code, 403);
   const again = await signUp(old, { password: "my new long password" });
   assert.equal((await old.ask("GET /api/state", {}, cookies(again))).body.treasury, treasury);

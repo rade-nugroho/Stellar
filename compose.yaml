@@ -7,7 +7,7 @@ services:
     command: --local --enable rpc,horizon
     # The others share this container's network, so the app's port is published here.
     # The networks stay private.
-    ports: ["127.0.0.1:${PORT:-4000}:4000"]
+    ports: ["127.0.0.1:${PORT:-4000}:${PORT:-4000}"]
     healthcheck:
       # Ready when the RPC is healthy and friendbot answers (400: no address given).
       test: >-
@@ -44,6 +44,6 @@ services:
       base: { condition: service_healthy }
       ethereum: { condition: service_healthy }
     env_file: [{ path: .env.local, required: false }]
-    environment: { STELLAR_NETWORK: local, HOST: 0.0.0.0, PORT: "4000" }
+    environment: { STELLAR_NETWORK: local, HOST: 0.0.0.0, PORT: "${PORT:-4000}" }
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

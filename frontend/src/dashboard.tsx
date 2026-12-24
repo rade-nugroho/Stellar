@@ -126,6 +126,7 @@ function useServer() {
 function App() {
   const { state, account, door, failure, refresh } = useServer();
   const [token, setToken] = useState(() => /^#join=(.+)$/.exec(location.hash)?.[1]); // from a link that an admin made
+  const [code] = useState(() => /^#setup=(.+)$/.exec(location.hash)?.[1]); // from the link in the server's log
   const here = useSyncExternalStore(onRoute, readRoute);
   const [name, tab = ""] = here.split("/") as [Name, string?];
   const live = !token && state && account && isLive(state);
@@ -158,7 +159,7 @@ function App() {
           history.replaceState(null, "", "/dashboard");
           await refresh();
           setToken(undefined);
-        }} /> : state && isViewer ? <About>There is no treasury here yet. An admin can create it.</About> : state ? <Setup state={state} refresh={refresh} /> : door ? <SignedOut key={String(door.isNew)} {...door} refresh={refresh} /> : !failure && <Loading />}</div>
+        }} /> : state && isViewer ? <About>There is no treasury here yet. An admin can create it.</About> : state ? <Setup state={state} refresh={refresh} /> : door ? <SignedOut key={String(door.isNew)} {...door} code={code} refresh={refresh} /> : !failure && <Loading />}</div>
       </AppShell>
     );
   return (
@@ -306,8 +307,8 @@ const Loading = () => (
   </div>
 );
 
-// A link from an admin, opened in a tab that shows the dashboard already.
-addEventListener("hashchange", () => location.hash.startsWith("#join=") && location.reload());
+// A link from an admin or the server's log, opened in a tab that shows the dashboard already.
+addEventListener("hashchange", () => /^#(join|setup)=/.test(location.hash) && location.reload());
 // Another tab changed or removed the key. This one would go on signing with the old one.
 addEventListener("storage", ({ key }) => (key === SEED || key === LOCK || key === null) && location.reload());
 

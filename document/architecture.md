@@ -235,7 +235,7 @@ flowchart TD
     freeze -->|no| signin["401"]
 ```
 
-- **The first sign up** takes a one-time code that the server prints when it has no account. A server that already had a treasury prints one too, and keeps the treasury.
+- **The first sign up** takes a one-time code that the server prints when it has no account, in a link that fills it in. A server that already had a treasury prints one too, and keeps the treasury.
 - **The dashboard** signs in with the password or a Stellar wallet (SEP-10). **The signer app and the scripts that hold the owner's key** sign a challenge with it, and do so again by themselves when the session has ended.
 - **A server without a treasury knows no owner key,** so the signer app also needs the name and password for that one step.
 - **The check stands in front of all routes,** in `handle` in `server.ts`. A new route needs a session unless `OPEN` in `account.ts` lists it.
@@ -477,7 +477,8 @@ Mainnet is refused in `config.ts`.
 | Name, password hash, connected wallet | `.local/<network>-account.json` on the server | Sign up again with a new code. Deleting it on purpose [resets the password](../README.md#signing-in) |
 | Who did what | `.local/<network>-activity.jsonl` on the server | Nobody can tell any more who changed what. Nothing else depends on it |
 | People of a team, their roles and passwords | Supabase's database | Without any admin in it, the server prints a new code when it starts. The owner's key still signs in |
-| Sessions, wrong passwords, the setup code | The server's memory, sessions only as hashes | Sign in again |
+| The setup code, until someone signs up | `.local/<network>-setup-code` on the server | The server prints a new one when it starts |
+| Sessions, wrong passwords | The server's memory, sessions only as hashes | Sign in again |
 | The request that waits for the signer app | The server's memory | Choose the action again |
 | Name, picture, currency, alerts | `localStorage` | Set them again |
 
@@ -523,7 +524,8 @@ All from December 2026.
 | The fixed rule sets a range, and the model only picks a number in it | The model can't choose an address or go over the range, whatever it reads | Letting the model build transactions |
 | One account per server, in a file of its own | One server holds one treasury. Deleting the file resets the password and touches nothing else | Many accounts in that file: links, resets and a second factor are work that Supabase Auth has done |
 | A team is kept by Supabase Auth, and only the server talks to it | One place decides who may ask what, and Supabase needs no address on the internet. The demo still runs without it | Supabase's client in the browser: its tokens would be in reach of scripts, and a session could not be ended at once |
-| A setup code from the server's log | Only whoever runs the server may claim it, also when it already has a treasury | The first visitor claims it. A code in a file or in the settings: one more secret to clean up |
+| A setup code from the server's log | Only whoever runs the server may claim it, also when it already has a treasury | The first visitor claims it. A code in the settings: one more secret to clean up |
+| The code outlasts a restart, in a file that the first sign up deletes | A new version would otherwise void a link that someone is about to open | A new code at each start. The file adds no reader: the agent's key is in the same folder |
 | Sessions in memory | A restart ends them all, and no file holds them | Sessions on disk, or signed tokens that can't be ended |
 | Without a session only an unused freeze is passed on | A lost password must not delay it. Any other call can wait for the key to sign in | Every call that the owner signed: used signatures are public, and one sent again could mark a new freeze as done or let a withdrawal be paid twice |
 | Node's scrypt | It is built in and needs much memory per guess | Argon2 from a package: one more dependency for the same job |

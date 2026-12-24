@@ -50,7 +50,7 @@ export const guide: Record<string, Page> = {
     parts: [
       { id: "setup", title: "Set up your treasury", body: (
         <ol className="steps">
-          <li><strong>Sign up.</strong> Open the <A href="/dashboard">dashboard</A> and enter the setup code that the server printed in its terminal or log. Pick a name and a password, or sign up with a Stellar wallet and set them in Settings afterwards. To share a server, set up a <A href="#run/team">team</A>.</li>
+          <li><strong>Sign up.</strong> Open the link that the server printed in its terminal or log. It leads to the <A href="/dashboard">dashboard</A> and fills in the setup code. Pick a name and a password, or sign up with a Stellar wallet and set them in Settings afterwards. To share a server, set up a <A href="#run/team">team</A>.</li>
           <li><strong>Make your owner key.</strong> Open the <A href="#run/signer">signer app</A> and press Create a key. Write down the recovery code it shows. Nobody can make a new one for you.</li>
           <li><strong>Create the treasury.</strong> Connect the signer app to <C>{HERE}</C>, with the name and password from the first step. That takes about half a minute.</li>
           <li><strong>Approve your wallets.</strong> The <A href="/dashboard">dashboard</A> shows each address and its chain. Compare them with your own, press Approve this wallet, then sign it in the app.</li>

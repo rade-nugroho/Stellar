@@ -142,7 +142,7 @@ To start over, stop the demo and delete `.local/local.json`.
 
 The landing page explains the product. **Open dashboard** leads to the app.
 
-1. **Sign up** with the one-time code that the server printed when it started, a name and a password. With Docker, `docker compose logs app` shows the code.
+1. **Sign up:** open the link that the server printed when it started, and choose a name and a password. The link fills in a one-time code. With Docker, `docker compose logs app` shows it.
 2. **Create the treasury** by connecting the [signer app](#the-signer-app) to `http://127.0.0.1:4000`, with the same name and password. For a quick demo, the page can make a key in the browser instead.
 3. **Approve the wallets** on Base and Ethereum on the page, then in the signer app. The agent sends its first transfers within seconds.
 4. **Spend 40 USDC**, twice, to pull a wallet under its floor and watch the agent refill it.
@@ -162,7 +162,7 @@ A server has one treasury, and one account or [a team](#a-team). Signing in show
 - **An older server that already has a treasury** asks for a sign up after the update. Nothing else changes. Build the signer app again too: the old one can't sign in.
 - **To freeze in an emergency** you need no password. Press **Freeze transfers** in the signer app.
 
-**Forgot the password?** Whoever controls the server's files can reset it. Stop the server, delete the account's file, start the server and sign up again with the new code. The treasury, the agent and the owner key stay as they are.
+**Forgot the password?** Whoever controls the server's files can reset it. Stop the server, delete the account's file, start the server and sign up again with the new link. The treasury, the agent and the owner key stay as they are.
 
 ```bash
 rm .local/local-account.json

@@ -87,7 +87,7 @@ The model was also attacked on purpose ([`injection.test.ts`](backend/test/injec
 Signing in decides who may look and ask. It is no part of what protects the money: the contract does not know about it.
 
 - **Every route needs a session** except the eight that open one. One check in front of all of them says so, and [`account.test.ts`](backend/test/account.test.ts) goes through every route.
-- **The first sign up takes a one-time code** of 80 random bits that only the server's log shows. After that there is no second sign up.
+- **The first sign up takes a one-time code** of 80 random bits that the server's log shows, alone and in a link. It stays the same over restarts, in `.local/<network>-setup-code`, which only the server's user can read. The first sign up deletes that file, and there is no second one. The link carries the code behind a `#`, which browsers don't send to any server.
 - **Passwords** are stored with scrypt (64 MB, a salt of their own), in `.local/<network>-account.json`, which only the server's user can read. They have 12 to 256 characters.
 - **A session** is a random 256-bit token in a cookie that scripts can't read and other sites can't send. The server keeps only its hash, in memory. It ends after a day without use, after a week, at sign out, when the server restarts, and in every other browser when the password changes.
 - **Guessing:** after five wrong passwords an address waits a minute per try. A browser that signed in before has a count of its own, and the owner key none, so a stranger's guesses don't lock you out there. A new browser behind the same address does wait.
