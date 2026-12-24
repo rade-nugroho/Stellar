@@ -20,6 +20,10 @@ const EVM_CHAINS: [(u32, &str); 7] = [
     (0, "Ethereum"), (1, "Avalanche"), (2, "Optimism"), (3, "Arbitrum"), (6, "Base"), (7, "Polygon"), (26, "Arc"),
 ];
 const SOLANA: u32 = 5;
+const SOLANA_TOKENS: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const SOLANA_TOKEN_ACCOUNTS: &str = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+/// Circle's USDC on devnet, where testnet's bridge ends.
+const SOLANA_USDC: &str = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
 
 /// The owner's ML-DSA-65 key.
 pub struct Key {
@@ -239,8 +243,7 @@ fn describe_purse(call: &InvokeContractArgs) -> Option<Result<String, String>> {
     }
 }
 
-/// Where `call` lets money go, as the text shows it. None for Solana: there the text has the token account, which the
-/// owner has never seen before.
+/// Where `call` lets money go, as the text shows it. None for Solana: see `solana_account`.
 pub fn receiver(call: &InvokeContractArgs) -> Option<String> {
     match (&*call.function_name.to_string(), &call.args[..]) {
         ("transfer", [_, ScVal::Address(to), _])
@@ -274,6 +277,27 @@ pub fn fills(call: &str, receiver: &str, typed: &str) -> bool {
     typed.eq_ignore_ascii_case(&receiver[gap(call, receiver)]) || typed.eq_ignore_ascii_case(receiver)
 }
 
+/// The Solana token account that `call` lets the agent pay. Its owner has never seen that address, so the app asks for
+/// the wallet and works the account out by itself.
+pub fn solana_account(call: &InvokeContractArgs) -> Option<[u8; 32]> {
+    match (&*call.function_name.to_string(), &call.args[..]) {
+        ("set_destination", [ScVal::U32(SOLANA), ScVal::Bytes(account), ScVal::Bool(true)]) => account.as_slice().try_into().ok(),
+        _ => None,
+    }
+}
+/// Whether `account` is where the wallet `typed` gets its USDC. Solana derives that address from the wallet and a
+/// number, and uses the first number that makes no public key. Any number is taken here: finding a wallet whose hash
+/// is somebody else's account is as hard for each of them.
+pub fn is_usdc_account_of(typed: &str, account: &[u8; 32]) -> bool {
+    let [tokens, accounts, usdc] = [SOLANA_TOKENS, SOLANA_TOKEN_ACCOUNTS, SOLANA_USDC].map(|a| from_base58(a).expect("an address"));
+    from_base58(typed.trim()).is_some_and(|wallet| {
+        (0..=255u8).any(|number| {
+            let parts: [&[u8]; 6] = [&wallet, &tokens, &usdc, &[number], &accounts, b"ProgramDerivedAddress"];
+            Sha256::digest(parts.concat())[..] == account[..]
+        })
+    })
+}
+
 /// Every digit of an amount in Stellar's 7-decimal units.
 fn usd(amount: &ScVal) -> Result<String, String> {
     let units: i128 = amount.clone().try_into().map_err(|_| "This request has an amount that is not a number.")?;
@@ -292,6 +316,22 @@ fn checksummed(wallet: &[u8]) -> String {
     format!("0x{}", letters.map(|(c, s)| if s > '7' { c.to_ascii_uppercase() } else { c }).collect::<String>())
 }
 
+fn from_base58(text: &str) -> Option<[u8; 32]> {
+    let mut bytes = [0u8; 32];
+    for letter in text.bytes() {
+        let mut carry = BASE58.iter().position(|l| *l == letter)?;
+        for byte in bytes.iter_mut().rev() {
+            carry += usize::from(*byte) * 58;
+            *byte = (carry % 256) as u8;
+            carry /= 256;
+        }
+        if carry > 0 {
+            return None;
+        }
+    }
+    (base58(&bytes) == text).then_some(bytes)
+}
+const BASE58: &[u8; 58] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 /// How Solana writes an address. Every zero byte in front is a 1.
 fn base58(account: &[u8; 32]) -> String {
     let mut digits: Vec<u8> = Vec::new();
@@ -308,8 +348,7 @@ fn base58(account: &[u8; 32]) -> String {
         }
     }
     digits.extend(account.iter().take_while(|byte| **byte == 0).map(|_| 0));
-    let letters = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-    digits.iter().rev().map(|digit| char::from(letters[usize::from(*digit)])).collect()
+    digits.iter().rev().map(|digit| char::from(BASE58[usize::from(*digit)])).collect()
 }
 
 #[cfg(test)]
@@ -357,6 +396,25 @@ mod tests {
             }
         }
         assert!(places.len() > 8, "always in the same place: {places:?}");
+    }
+
+    #[test]
+    fn a_solana_account_has_to_be_the_one_of_the_owners_wallet() {
+        // What backend/src/solana.ts works out for the same wallets.
+        let pairs = [
+            ("9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "HwpBSwuyVKJi7d9kqqNexc54MS9i4BEDKDVDLeUVjZm8"),
+            ("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU", "5JJHixCXVUApUBMhh5KRJsWL3qmmNATq4vCDWwGEvDzQ"),
+        ];
+        let [mine, thief] = pairs.map(|(_, account)| from_base58(account).unwrap());
+        assert!(is_usdc_account_of(pairs[0].0, &mine) && is_usdc_account_of(&format!(" {} ", pairs[1].0), &thief));
+        assert!(!is_usdc_account_of(pairs[0].0, &thief), "a server put another account in");
+        // The account itself, which the page shows, proves nothing.
+        for wrong in ["", pairs[0].1, "0", "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWW", &"z".repeat(60)] {
+            assert!(!is_usdc_account_of(wrong, &mine), "{wrong}");
+        }
+        let asked = calls().iter().filter_map(|(call, text)| solana_account(call).map(|_| text.clone())).collect::<Vec<_>>();
+        assert!(!asked.is_empty() && asked.iter().all(|t| t.starts_with("Let the agent send money to the USDC token account")), "{asked:?}");
+        assert!(calls().iter().all(|(call, _)| solana_account(call).is_none() || receiver(call).is_none()));
     }
 
     #[test]

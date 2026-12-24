@@ -149,7 +149,7 @@ export function WalletAddress({ wallet: { domain, name, address, account, troubl
       <Address value={address} />
       {account !== address && (
         <>
-          <About>USDC goes to this wallet's token account. Your signer app shows this address:</About>
+          <About>USDC goes to this wallet's token account. Your signer app shows that account and asks for your wallet's own address:</About>
           <Address value={account} />
         </>
       )}
