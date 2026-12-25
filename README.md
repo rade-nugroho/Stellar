@@ -37,14 +37,14 @@ Everything works on a local network that runs Circle's own contracts. On testnet
 | Signing in with a password or the owner key | Working on the local network. It opens the dashboard and moves no money out of the treasury | `npm run check` |
 | Signing up and in with a Stellar wallet (Varial, formerly Freighter) | Working in a browser against a stand-in that speaks the extension's messages. **Not tried with the real extension.** On a server with a team, the first admin signs up with an email address and connects a wallet afterwards | `npm run check` |
 | A team on one server: invitations, admins and viewers, a link for a forgotten password. Supabase Auth keeps the people | Working against the real Supabase Auth in Docker. Not tried with a complete Supabase. The links are handed over by hand, because the server sends no email | `npm run check:team` |
-| Money flow map, balance chart, other currencies, password for a key in the browser | Working on the local network. The code that reads the history was also run against testnet | `npm run check` |
+| Transactions as a list, a map and a chart, other currencies, light and dark mode, password for a key in the browser | Working on the local network. The code that reads the history was also run against testnet | `npm run check` |
 | Chat helper | Partial: it answers five kinds of questions from the numbers on screen, with fixed rules and no AI, and says so. It cannot sign or send | `npm run check` |
 | A file that says who changed what on the server | Working | `npm run check` |
 | Email alerts, invitations by email, a second factor | Not built | |
 | Bridge on the local network | Working. Circle's own contracts burn the USDC on a local Stellar network and mint it on private copies of Base Sepolia and Ethereum Sepolia. One part is ours: Circle's attesters sign with keys only Circle has, so [our own keys](backend/src/local.ts) sign there. The USDC is test money | [Run the whole product](#test) |
 | Bridge through Circle on testnet | Working. On December 23, the agent sent 20 USDC by itself and 19.947633 arrived on Base Sepolia. Circle kept the rest as its fee. That treasury has older code: the newest one has not used the bridge yet | [Transactions](#on-stellar) |
 | AI model picks the amount | Working: on 2026-12-23 `deepseek/deepseek-v4.1-flash-1214` made 6 of 6 decisions through OpenRouter, in 3 to 14 seconds each. When the model fails, a fixed rule decides. The contract's limits hold either way | Needs an `OPENROUTER_API_KEY` |
-| AI accountant on the Overview: explains the last 24 hours, this month or last month, next to a small statement | Working on the local network. The server works out every figure. The model only writes the words, and its text is dropped when it holds a number that is not in the figures. In a test with 3 made-up months it wrote a usable text 8 of 9 times (one was empty, and is now asked for again). Without a model a fixed rule writes the text | `npm run check`, or open the **Overview** |
+| AI accountant in the Report tab of Transactions: explains the last 24 hours, this month or last month, next to a small statement | Working on the local network. The server works out every figure. The model only writes the words, and its text is dropped when it holds a number that is not in the figures. In a test with 3 made-up months it wrote a usable text 8 of 9 times (one was empty, and is now asked for again). Without a model a fixed rule writes the text | `npm run check`, or open **Transactions**, then **Report** |
 | Bringing money back from another chain | Not built. The owner records returns by hand | |
 | LayerZero, Axelar, mainnet | Not built | |
 
@@ -145,8 +145,8 @@ The landing page explains the product. **Open dashboard** leads to the app.
 1. **Sign up:** open the link that the server printed when it started, and choose a name and a password. The link fills in a one-time code. With Docker, `docker compose logs app` shows it.
 2. **Create the treasury** by connecting the [signer app](#the-signer-app) to `http://127.0.0.1:4000`, with the same name and password. For a quick demo, the page can make a key in the browser instead.
 3. **Approve the wallets** on Base and Ethereum on the page, then in the signer app. The agent sends its first transfers within seconds.
-4. **Spend 40 USDC**, twice, to pull a wallet under its floor and watch the agent refill it.
-5. **Open Agent's purse** in the menu to let the agent buy something: create the purse, fund it, approve the test shop and choose **Bridge fee**. The other two buttons show a payment over the limit and one to a payee you did not approve. Both are refused.
+4. **Spend 40 USDC** under Agent & rules, twice, to pull a wallet under its floor and watch the agent refill it.
+5. **Open Purse** under Agent & rules to let the agent buy something: create the purse, fund it, approve the test shop and choose **Bridge fee**. The other two buttons show a payment over the limit and one to a payee you did not approve. Both are refused.
 
 [A recording](document/demo/local-demo.mp4) of under two minutes shows the agent refill a wallet, stop at the owner's limit and go on after the owner has signed. The steps are in the [demo flow](document/product.md#demo-flow).
 
@@ -178,7 +178,7 @@ docker compose exec app rm .local/local-account.json && docker compose restart a
 
 With [Supabase Auth](https://github.com/supabase/auth), several people share one server, each with a password of their own. Set `SUPABASE_AUTH_URL` and `SUPABASE_SERVICE_KEY` ([Settings](#settings)) and start the server. The code in its log then makes the first admin, who signs up with an email address.
 
-- **Admins** can ask the owner for changes, make the agent pay from the purse, and invite, change or remove people under **Access**.
+- **Admins** can ask the owner for changes, make the agent pay from the purse, and invite, change or remove people under **Agent & rules**, **Access**.
 - **Viewers** only look.
 - **Nobody moves money out of the treasury by signing in.** That still takes the owner key.
 - **Invitations and new passwords** are links that an admin copies and hands over. A link works once, and for a day unless Supabase is set otherwise.

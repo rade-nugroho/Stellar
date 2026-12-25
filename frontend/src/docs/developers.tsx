@@ -117,7 +117,7 @@ export const developers: Record<string, Page> = {
         <>
           <P>
             Set <C>SUPABASE_AUTH_URL</C> and <C>SUPABASE_SERVICE_KEY</C>, and Supabase Auth keeps the people who share this
-            server. The link in the server's log then makes the first admin. Admins invite others on the Access page and
+            server. The link in the server's log then makes the first admin. Admins invite others under Agent & rules, Access, and
             hand over a link that works once. Admins can ask the owner for changes, and viewers only look. Moving money
             out of the treasury still takes the owner key.
           </P>
@@ -126,7 +126,7 @@ export const developers: Record<string, Page> = {
       ) },
       { id: "password", title: "Reset the sign-in password", body: (
         <>
-          <P>In a team, an admin makes a link for a new password on the Access page. With one account it takes the server's files.</P>
+          <P>In a team, an admin makes a link for a new password under Agent & rules, Access. With one account it takes the server's files.</P>
           <P>
             Whoever controls the server's files can do this. Stop the server, delete the account's file and start the
             server again. It prints a new link for signing up. The treasury, the agent and your owner key stay as
@@ -172,7 +172,7 @@ export const developers: Record<string, Page> = {
             [<C>AGENT_TARGET</C>, <>The agent fills a wallet up to this many USDC. One chain can have its own, such as <C>BASE_TARGET</C>.</>, <C>100</C>],
             [<C>BASE_RPC</C>, "Another server to read that chain from. Works for every chain.", "a public one"],
             [<C>AGENT_INTERVAL_MS</C>, "How often the agent looks.", <C>5000</C>],
-            [<C>OPENROUTER_API_KEY</C>, "Secret. Lets an AI model pick the amount, inside the range the rule allows, and explain the books on the Overview.", "empty"],
+            [<C>OPENROUTER_API_KEY</C>, "Secret. Lets an AI model pick the amount, inside the range the rule allows, and explain the books in the Report tab of Transactions.", "empty"],
             [<C>OPENROUTER_REGION</C>, <><C>eu</C> or <C>us</C> keeps the requests to the model in that region. Needs a Business plan at OpenRouter.</>, "empty"],
             [<C>OPENROUTER_MODEL</C>, "Which model. It needs a provider that keeps no data.", <C>deepseek/deepseek-v4.1-flash-1214</C>],
             [<C>AI_TIMEOUT_MS</C>, "How long the model may take for one amount or one text, in milliseconds.", <C>60000</C>],
@@ -326,7 +326,7 @@ console.log(await answer.json());`}</Code>
 node examples/owner.ts treasury-owner-key.json limits 100 250 400
 node examples/owner.ts treasury-owner-key.json withdraw 25.5 G…`}</Code>
           <Code label="examples/owner.ts" lang="ts">{owner.trimEnd()}</Code>
-          <P>When the server is gone, this one freezes the treasury or takes all the money out. It needs the owner key and the treasury's address, and asks Stellar directly.</P>
+          <P>When the server is gone, this one freezes the treasury or takes the money out, except what is in the purse. It needs the owner key and the treasury's address, and asks Stellar directly.</P>
           <Code label="Terminal">node examples/alone.ts treasury-owner-key.json C… withdraw-all G…</Code>
           <Code label="examples/alone.ts" lang="ts">{alone.trimEnd()}</Code>
         </>

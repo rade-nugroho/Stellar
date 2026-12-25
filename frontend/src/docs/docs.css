@@ -26,12 +26,12 @@ dialog [role=combobox]:focus-visible { outline: none; } /* the only field in the
 
 .way { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
 .way li { position: relative; display: grid; align-content: start; gap: 0.25rem; padding-inline-end: 1rem; }
-.way li::before { content: ""; position: absolute; inset: 1.3125rem 0 auto; height: 2px; background: var(--color-accent); }
-.way .out::before { background: var(--color-warning); }
-.way .safe:has(+ .out)::before { background: linear-gradient(90deg, var(--color-accent), var(--color-warning)); }
+.way li::before { content: ""; position: absolute; inset: 1.3125rem 0 auto; height: 2px; background: var(--money-safe); }
+.way .out::before { background: var(--money-out); }
+.way .safe:has(+ .out)::before { background: linear-gradient(90deg, var(--money-safe), var(--money-out)); }
 .way li:last-child::before { display: none; }
-.way .stop { position: relative; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin-bottom: 0.5rem; border-radius: 50%; background: var(--color-accent); color: var(--color-on-accent); }
-.way .out .stop { background: var(--color-warning); color: var(--color-on-warning); }
+.way .stop { position: relative; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin-bottom: 0.5rem; border-radius: 50%; background: var(--money-safe); color: var(--on-money); }
+.way .out .stop { background: var(--money-out); }
 .way strong { font-weight: 600; }
 
 /* ---------- tables, fields and code ---------- */
@@ -50,7 +50,7 @@ dialog [role=combobox]:focus-visible { outline: none; } /* the only field in the
 .endpoint .reads { background: var(--color-info-muted); color: var(--color-on-info-muted); }
 .endpoint .changes { background: var(--color-warning-muted); color: var(--color-on-warning-muted); }
 .docs .endpoint code { padding: 0; background: none; font-size: 1.0625rem; }
-.code { margin: 0; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-element); background: #0d0b0c; }
+.code { margin: 0; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-element); background: #0d0b0c; color-scheme: dark; color: var(--color-text-primary); }
 .code figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 0.75rem; padding: 0.375rem 0.5rem 0.375rem 1rem; border-bottom: 1px solid var(--color-border); }
 .code figcaption:has([role="radiogroup"]) { padding-inline-start: 0.5rem; }
 .code pre { margin: 0; padding: 1rem; overflow-x: auto; line-height: 1.6; }
@@ -58,7 +58,7 @@ dialog [role=combobox]:focus-visible { outline: none; } /* the only field in the
 .code pre code { overflow-wrap: normal; }
 .live pre { max-height: 24rem; overflow-y: auto; }
 .code .is-comment { color: var(--color-text-secondary); }
-.code .is-keyword { color: var(--color-text-accent); }
+.code .is-keyword { color: #ff8a6b; }
 .code .is-string { color: #a4d6a3; }
 .code :is(.is-number, .is-constant) { color: var(--color-warning); }
 .code :is(.is-function, .is-property) { color: var(--color-info); }

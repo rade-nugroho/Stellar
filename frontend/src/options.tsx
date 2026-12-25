@@ -130,10 +130,10 @@ function Currency() {
 }
 
 function Display() {
-  const { vault, exactTimes } = useSettings();
+  const { exactTimes, mode } = useSettings();
   return (
     <Group title="Display">
-      <Choice label="Show the 3D vault" description="Turn it off if this device is slow." value={vault} onChange={(on) => change({ vault: on })} />
+      <Choice label="Dark mode" description="For this dashboard and the documentation." value={mode === "dark"} onChange={(on) => change({ mode: on ? "dark" : "light" })} />
       <Choice
         label="Show exact times"
         description="The date and time of a transfer instead of how long ago it was."
@@ -166,7 +166,7 @@ function AddressRow({ label, value }: { label: string; value: string }) {
 function Details() {
   const { state } = useTreasury();
   return (
-    <Group title="Your treasury" about={<About>Limits and approved wallets are in <Link href="#rules" hasUnderline>Rules</Link>.</About>}>
+    <Group title="Your treasury" about={<About>Limits and approved wallets are in <Link href="#agent/limits" hasUnderline>Agent & rules</Link>.</About>}>
       <Row label="Network"><Text>{networkName(state)}</Text></Row>
       <AddressRow label="Treasury address" value={state.treasury} />
       {state.wallets.map((w) => <AddressRow key={w.domain} label={`${w.name} wallet`} value={w.address} />)}

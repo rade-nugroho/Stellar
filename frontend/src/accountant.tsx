@@ -1,4 +1,4 @@
-// The accountant on the overview: what came in, what it cost and what is left, in words and as a small statement.
+// The Report tab of Transactions: what came in, what it cost and what is left, in words and as a small statement.
 import { useEffect, useState } from "react";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -9,6 +9,7 @@ import type { Books, Period } from "../../backend/src/accountant.ts";
 import { useMoney } from "./money.ts";
 import { About, useTreasury } from "./parts.tsx";
 import { useSettings } from "./settings.ts";
+import { Nothing } from "./transactions.tsx";
 import { amount, api, units } from "./treasury.ts";
 
 interface Report {
@@ -54,8 +55,8 @@ export function Accountant() {
   const [period, setPeriod] = useState<Period>("month");
   const money = useMoney(state.balance);
   const report = useReport(period, `${state.balance} ${state.purse?.payments.filter((p) => p.status === "paid").length}`);
-  // Before the first money there is nothing to explain.
-  if (!money?.list.length || !report?.books || !report.text) return null;
+  if (money && !money.list.length) return <Nothing />;
+  if (!money || !report?.books || !report.text) return <About>Reading the books.</About>;
   const { books: b, text, by, isWriting } = report;
   const periods = (Object.keys(PERIODS) as Period[]).filter((p) => p !== "last" || money.since < monthStart());
   const toPurse = units(b.toPurse);

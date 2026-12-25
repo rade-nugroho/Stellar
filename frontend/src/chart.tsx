@@ -1,8 +1,8 @@
 // The treasury balance over time. D3 works out the shapes and React draws them.
 import { useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -23,7 +23,8 @@ export function BalanceChart() {
   const money = useMoney(state.balance);
   const [range, setRange] = useState<Range>("7 days");
   const points = useMemo(() => money && balanceOverTime(money, Date.now()), [money]);
-  if (!points || !money?.list.length) return null; // Before the first money there is nothing to draw.
+  if (!points || !money) return <About>Reading the Stellar network.</About>;
+  if (!money.list.length) return <EmptyState title="Nothing to draw yet" description="The line starts with your first deposit." isCompact />;
   const start = Date.now() - RANGES[range];
   const age = Date.now() - points[0].at;
   // A longer range than the history would show the same line again.
@@ -38,7 +39,7 @@ export function BalanceChart() {
             {shown[0].at > start
               ? `Since ${new Date(shown[0].at).toLocaleDateString("en", { day: "numeric", month: "long" })}. `
               : ""}
-            <Link href="#flow" hasUnderline>See what came in and went out</Link>
+            Without your wallets and the agent's purse.
           </About>
         </VStack>
         {ranges.length > 1 && (
@@ -57,6 +58,7 @@ const dollars = (value: bigint) => Number(value) / 1e7;
 const nearest = bisector((p: Point) => p.at);
 
 function Line({ points }: { points: Point[] }) {
+  const { state } = useTreasury();
   const [box, width] = useWidth<HTMLDivElement>();
   /** A moment under the pointer, or a change picked with the arrow keys. */
   const [at, setAt] = useState<number>();
@@ -123,7 +125,9 @@ function Line({ points }: { points: Point[] }) {
             </Text>
             {spot.move && (
               <Text type="supporting" display="block">
-                {spot.move.out ? "−" : "+"}{exact(units(spot.move.amount))} {spot.move.refill !== undefined ? `sent to ${chainOf(spot.move.refill).name}` : spot.move.out ? "withdrawn" : "came in"}{at !== spot.move.at && ", the last change"}
+                {spot.move.out ? "−" : "+"}{exact(units(spot.move.amount))} {spot.move.refill !== undefined ? `sent to ${chainOf(spot.move.refill).name}`
+                  : state.purse && spot.move.other === state.purse.address ? (spot.move.out ? "moved to the purse" : "back from the purse")
+                  : spot.move.out ? "withdrawn" : "came in"}{at !== spot.move.at && ", the last change"}
               </Text>
             )}
           </>

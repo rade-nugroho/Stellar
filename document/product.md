@@ -44,15 +44,15 @@ Before the audience comes, on a machine with internet and without an AI key, so 
 
 1. Start the demo and sign up with the code from the server's log.
 2. Connect the [signer app](../README.md#the-signer-app) with the same name and password. That creates the treasury, with 1,000 test USDC.
-3. In **Rules**, set **Outside at once** to 100, save, and sign it in the app. This is only for the demo: it makes the agent stop early.
+3. In **Agent & rules**, **Limits**, set **Counted as outside, at most** to 100, save, and sign it in the app. This is only for the demo: it makes the agent stop early.
 
 Live. The menu says "Local network, test money" the whole time.
 
-1. **The agent refills.** Approve the wallet on Base and sign it in the app. It asks for 8 characters of the address, which the local demo's page shows. The agent sends 100 USDC by itself, and 99.98 arrive: Circle's fee is 0.02 on the local network. The agent's card shows each step with the transaction, and **Outside Stellar** is at 100 of 100.
-2. **The limit stops it.** Press **Spend 40 USDC on Base** twice, and wait for the balance in between. Base falls to 19.98. The agent says that the wallet is low and which limit stops it, and sends nothing more.
-3. **Only the owner can let it go on.** Press **Review spending**. The page shows what left the wallet, the room for refills before and after, and the total the owner signs. Press **Record** and sign it in the app. Until then nothing changes, and refusing it changes nothing either. Then exactly one new transfer of 80.02 USDC arrives, and **Outside Stellar** is at 100 again.
+1. **The agent refills.** Approve the wallet on Base and sign it in the app. It asks for 8 characters of the address, which the local demo's page shows. The agent sends 100 USDC by itself, and 99.98 arrive: Circle's fee is 0.02 on the local network. **Agent & rules** shows each step, **Transactions** has the transaction, and in **Limits** 100 of 100 is counted as outside.
+2. **The limit stops it.** In **Agent & rules**, press **Spend 40 USDC** twice, and wait for the balance in between. Base falls to 19.98. The agent says that the wallet is low and which limit stops it, and sends nothing more.
+3. **Only the owner can let it go on.** On **Home**, press **Yes, review and record**. The page shows what left the wallet, the room for refills before and after, and the total the owner signs. Press **Record** and sign it in the app. Until then nothing changes, and refusing it changes nothing either. Then exactly one new transfer of 80.02 USDC arrives, and 100 is counted as outside again.
 
-[A recording](demo/local-demo.mp4) (1:51) shows it from start to end. It is the backup when the network fails on stage: say then that it is a recording. In rehearsals on December 24, 2026, each against a new server, it went like this. The times count from the first click. The recording is the fourth run:
+[A recording](demo/local-demo.mp4) (1:51) shows it from start to end, with the dashboard as it looked before the new layout. It is the backup when the network fails on stage: say then that it is a recording. In rehearsals on December 24, 2026, each against a new server, it went like this. The times count from the first click. The recording is the fourth run:
 
 | What the server's state showed | Run 1 | Run 2 | Run 3 | Run 4 |
 |---|---|---|---|---|

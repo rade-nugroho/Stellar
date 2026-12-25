@@ -66,12 +66,12 @@ export const guide: Record<string, Page> = {
       { id: "after", title: "What happens next", body: (
         <P>
           The agent looks at your wallets every few seconds. When one holds less than 50 USDC, the first refill
-          leaves. You can follow it on the overview, and Money flow shows where every USDC came from and went.
+          leaves. You can follow it under Agent & rules, and Transactions shows where every USDC came from and went.
         </P>
       ) },
       { id: "good", title: "Two things to do on the first day", body: (
         <ul className="points">
-          <li>Open Rules and set the limits to amounts you could live with losing. <A href="#limits">How limits work</A> explains each one.</li>
+          <li>Open Agent & rules, then Limits, and set amounts you could live with losing. <A href="#limits">How limits work</A> explains each one.</li>
           <li>If your key is in the browser, open Settings and set a password for it. <A href="#safety">Keep your key safe</A> says what it protects.</li>
         </ul>
       ) },
@@ -89,12 +89,12 @@ export const guide: Record<string, Page> = {
           change those two numbers, for each chain. Money already on its way counts as arrived, so it never sends the same refill twice.
         </P>
       ) },
-      { id: "three", title: "The limits you set in Rules", body: (
+      { id: "three", title: "The limits you set in Agent & rules", body: (
         <>
           <Facts head={["Limit", "Starts at", "What it does"]} rows={[
-            ["Per transfer", "100 USDC", "The most that one refill can move."],
-            ["Per day", "250 USDC", "The most that can leave in a day. The day starts at midnight UTC."],
-            ["Outside at once", "400 USDC", "The most that can be off Stellar and not recorded as spent."],
+            ["One refill", "100 USDC", "The most that one refill can move."],
+            ["All refills of a day", "250 USDC", "The most that can leave in a day. The day starts at midnight UTC."],
+            ["Counted as outside", "400 USDC", "The most that may have gone to Base, fees included, and is not recorded as spent or sent back."],
           ]} />
           <P>
             A refill just before midnight UTC and one just after count for different days. Together they can move up to
@@ -115,8 +115,8 @@ export const guide: Record<string, Page> = {
       { id: "record", title: "Why you record spending", body: (
         <P>
           Stellar can't see what happens on other chains. When you spend there, the contract still counts that money as outside.
-          The dashboard notices and asks if it was you. Press Review spending, check the amount and record it, and there is room
-          for new refills. Recording moves no money. If it wasn't you, press Freeze transfers instead.
+          The dashboard notices and asks if it was you. Press Yes, review and record, check the amount and record it, and there is
+          room for new refills. Recording moves no money. If it wasn't you, press No, freeze transfers.
         </P>
       ) },
       { id: "stopped", title: "When refills stop", body: (
@@ -124,12 +124,12 @@ export const guide: Record<string, Page> = {
           ["Transfers are frozen", "Press Unfreeze transfers when you are ready."],
           ["Someone else used the agent's key", <>The agent froze transfers by itself. See <A href="#safety/wrong">If something looks wrong</A>.</>],
           ["Circle did not deliver a refill", <>The money is not lost, but someone has to finish the transfer on the other chain. The <A href={`${REPO}#known-limits`}>README</A> says how.</>],
-          ["A wallet is not approved", "Approve it in Rules."],
+          ["A wallet is not approved", "Approve it on Home, or in Agent & rules, under Limits."],
           ["A chain can't be read", "Wait. Wallets on other chains still get their refills."],
           ["A Solana wallet has no USDC token account", "Open one with your Solana wallet, for example by receiving some USDC there. The agent sends nothing before that."],
           ["The treasury is almost empty", "Add USDC."],
-          ["The daily limit is reached", "Wait until midnight UTC, or raise the limit in Rules."],
-          ["Too much is outside", "Record what you spent, or raise the limit in Rules."],
+          ["The daily limit is reached", "Wait until midnight UTC, or raise the limit in Agent & rules."],
+          ["Too much is counted as outside", "Record what you spent, or raise the limit in Agent & rules."],
           ["The bridge fee is too high", "Wait. The agent tries again by itself."],
           ["The bridge fee is unavailable", "Wait. Circle did not tell what the bridge costs, so nothing is sent. The agent tries again by itself."],
         ]} />
@@ -179,7 +179,7 @@ export const guide: Record<string, Page> = {
       ) },
       { id: "wrong", title: "If something looks wrong", body: (
         <Facts head={["What happened", "What to do"]} rows={[
-          ["Money left one of your wallets and it wasn't you", "Press Freeze transfers. No more refills go there, and the treasury stays yours."],
+          ["Money left one of your wallets and it wasn't you", "Open More at the top of the dashboard and press Freeze transfers. No more refills go there, and the treasury stays yours."],
           ["The dashboard says someone else used the agent's key", "Transfers are frozen already. Find out how they got into the server and clean it. Then press Change the agent's key, and unfreeze after that."],
           ["Someone may have your owner key, backup file or recovery code", "Press Freeze transfers, then withdraw everything to a wallet with another key now. Freezing alone doesn't stop someone who holds the owner key."],
           ["You can't sign in and need to stop the agent", "Press Freeze transfers in the signer app. It needs no password."],
@@ -221,7 +221,7 @@ export const guide: Record<string, Page> = {
         <>
           <P>
             Savings stay behind the owner key. A little sits on Base for daily use. Once a week they record what
-            they spent, which makes room for the next refill, and the overview shows the total in rupiah or another currency.
+            they spent, which makes room for the next refill, and Home shows the total in rupiah or another currency.
           </P>
           <Facts head={["Limit", "Set to", "Why"]} rows={[
             ["Per transfer", "50", "Small top-ups."],
@@ -290,7 +290,7 @@ export const guide: Record<string, Page> = {
       { id: "people", title: "Can several people use one treasury?", body: (
         <P>
           Yes, with a <A href="#run/team">team</A>: admins can ask for changes and viewers only look. A treasury still has one
-          owner key, and only the owner signs. The Access page shows what each role may do.
+          owner key, and only the owner signs. Agent & rules, under Access, shows what each role may do.
         </P>
       ) },
       { id: "data", title: "What does Tyche know about me?", body: (

@@ -12,8 +12,8 @@ const DEFAULTS = {
   x: "",
   /** When this browser last saw a backup of the owner key, and of which one (its hash). */
   backup: null as { key: string; at: number } | null,
-  vault: true,
   exactTimes: false,
+  mode: "light" as "light" | "dark",
   alerts: false,
   alertOn: { arrived: true, stopped: true, left: true },
   /** Null until the person chooses: then the browser's region decides. Empty means USDC only. */

@@ -9,7 +9,6 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
-import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -19,12 +18,12 @@ import { Bot, Check, CircleAlert, CircleCheck, Eye, Minus } from "lucide-react";
 import { mayAlert } from "./alerts.ts";
 import { useMoney } from "./money.ts";
 import { both } from "./news.ts";
-import { About, Face, Group, Local, RenewAgent, Row, Setting, useAct, useRole, useTreasury } from "./parts.tsx";
+import { About, Face, Group, Setting, useAct, useRole, useTreasury } from "./parts.tsx";
 import { pack } from "./photo.ts";
 import { Team } from "./team.tsx";
 import { change, SITES, useSettings, username, website, type Settings } from "./settings.ts";
 import {
-  downloadBackup, hasApproved, hasPassword, inWallets, onItsWay, removeKey, restoreBackup, setFrozen, units, walletWords, amount,
+  amount, downloadBackup, hasApproved, hasPassword, removeKey, restoreBackup, units, walletWords,
 } from "./treasury.ts";
 
 // ---------- profile ----------
@@ -48,7 +47,7 @@ export function Profile() {
               : locked ? "Unlock your key to move money or change anything."
               : account.role === "viewer" ? "You can look at this treasury, but not change it."
               : "The owner key is not in this browser. What you choose here waits for a yes in the signer app."}{" "}
-            <Link href="#access" hasUnderline>See every role</Link>
+            <Link href="#agent/access" hasUnderline>See every role</Link>
           </About>
           {(site || github || x) && (
             <HStack gap={4} wrap="wrap">
@@ -88,17 +87,15 @@ function KeyPattern({ hash }: { hash: string }) {
   );
 }
 
-/** The treasury in four figures. */
+/** What happened so far. What there is now is on Home. */
 function Glance() {
   const { state } = useTreasury();
   const money = useMoney(state.balance);
-  const { usage } = state.status, held = inWallets(state), first = money?.list[0]?.at;
-  const all = units(state.balance) + onItsWay(state) + (held ?? 0n) + units(state.purse?.balance);
+  const { usage } = state.status, first = money?.list[0]?.at;
   const wallets = state.wallets.filter((w) => w.approved).length, payees = state.purse?.payees.length;
   const some = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
   return (
     <section className="group glance" aria-label="Your treasury at a glance">
-      <Figure label={held === null ? "Yours, without the wallets that can't be read" : "Yours in total"} value={`${amount(all)} USDC`}><Local value={all} /></Figure>
       <Figure label="First money" value={first ? new Date(first).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" }) : "None yet"}>
         {first && <About>{some(money!.list.length, "payment")} since then</About>}
       </Figure>
@@ -137,7 +134,7 @@ function Checkup() {
     [alerts && mayAlert(), "Alerts", alerts && mayAlert() ? "You hear about it when money leaves a wallet or refills stop, while this page is open in a tab."
       : "Without them you only notice trouble when you look here.", <Button label="Open Settings" size="sm" href="#settings" />],
     [!old, "Approved wallets", old ? `The agent could still send to ${old === 1 ? "a wallet" : `${old} wallets`} you no longer use.`
-      : "The agent can't send to any wallet that you stopped using.", <Button label="Open Rules" size="sm" href="#rules" />],
+      : "The agent can't send to any wallet that you stopped using.", <Button label="Open limits" size="sm" href="#agent/limits" />],
   ];
   const done = checks.filter(([isDone]) => isDone).length;
   return (
@@ -341,7 +338,7 @@ function RemoveKey() {
 
 const ASKS = "Can ask the owner";
 const RIGHTS: [what: string, owner: ReactNode, agent: ReactNode, admin: ReactNode, viewer: ReactNode][] = [
-  ["See balances and transfers", true, true, true, true],
+  ["See balances and transactions", true, true, true, true],
   ["Send refills to approved wallets", false, "Inside your limits", false, false],
   ["Pay for web services from the purse", "Can ask the agent", "Payees you approved, inside limits", "Can ask the agent", false],
   ["Withdraw USDC", true, false, ASKS, false],
@@ -358,58 +355,59 @@ const Right = ({ of }: { of: ReactNode }) => typeof of === "string" ? <Text>{of}
 /** Enough of a key's hash to compare two of them. */
 const print = (hash: string) => (hash.slice(0, 16).match(/.{4}/g) ?? []).join(" ");
 
+const Member = ({ face, name, badge, about, hash }: { face: ReactNode; name: string; badge: ReactNode; about: string; hash?: string }) => (
+  <section>
+    <HStack justify="between" align="center" gap={2}>{face}{badge}</HStack>
+    <VStack gap={1}>
+      <Heading level={3}>{name}</Heading>
+      <Text type="supporting" color="secondary" display="block">{about}</Text>
+    </VStack>
+    {hash && <Text type="supporting" display="block" hasTabularNumbers>Key {print(hash)}</Text>}
+  </section>
+);
+
 export function Access() {
-  const { state, account, canAct, mine, locked, refresh } = useTreasury();
-  const { busy, act, trouble } = useAct(refresh);
+  const { state, account, mine, locked } = useTreasury();
   const { name } = useSettings();
   const { frozen, owner, agent } = state.status;
   // Without a team everyone who signs in shares one account.
   const roles = ["Owner", "Agent", "Admin", ...(account.team ? ["Viewer"] : [])];
-  const isYou = mine || locked;
+  const isYou = mine || locked, isReady = hasApproved(state);
   return (
     <VStack gap={5}>
-      <Group title="Who has access" about={<About>The contract on Stellar checks the owner and the agent, so nobody can skip them, not even this app.</About>}>
-        <div className="row member">
-          <Face size={40} />
-          <VStack gap={0.5}>
-            <Text weight="semibold">{isYou ? `${name || "You"}, in this browser` : "The owner"}</Text>
-            <Text type="supporting" color="secondary">Holds the owner key. Key {print(owner)}</Text>
-          </VStack>
-          <div className="end"><Badge variant={mine ? "success" : locked ? "info" : "neutral"} label={locked ? "Owner, locked" : "Owner"} /></div>
+      <section className="group">
+        <VStack gap={1}>
+          <Heading level={2}>Who has access</Heading>
+          <About>
+            One signature from the owner is enough for every change. The contract on Stellar checks the owner and the agent,
+            so nobody can skip them, not even this app.
+          </About>
+        </VStack>
+        <div className="members">
+          <Member
+            face={<Face size={40} />}
+            name={isYou ? `${name || "You"}, in this browser` : "The owner"}
+            badge={<Badge variant={mine ? "success" : locked ? "info" : "neutral"} label={locked ? "Owner, locked" : "Owner"} />}
+            about="Holds the owner key and controls everything."
+            hash={owner}
+          />
+          <Member
+            face={<span className="bubble"><Icon icon={Bot} /></span>}
+            name="Your agent"
+            badge={<Badge variant={frozen || !isReady ? "neutral" : "success"} label={frozen ? "Agent, frozen" : isReady ? "Agent" : "Agent, waiting"} />}
+            about={frozen ? "It sends nothing until you unfreeze transfers."
+              : isReady ? `Sends refills to ${both(state.wallets.filter((w) => w.approved).map((w) => `your ${w.name} wallet`))}, inside your limits.`
+              : `Waits until you approve ${state.wallets.length === 1 ? `your ${walletWords(state)}` : "a wallet"}.`}
+            hash={agent}
+          />
+          <Member
+            face={<span className="bubble"><Icon icon={Eye} /></span>}
+            name={isYou ? "Anyone else who signs in" : "You, and anyone else who signs in"}
+            badge={<Badge variant="neutral" label={account.team ? "No key" : "Admin"} />}
+            about={`Has a password but no key. What ${account.team ? "an admin chooses" : "they choose"} here only happens if the owner signs it.`}
+          />
         </div>
-        <div className="row member">
-          <span className="bubble"><Icon icon={Bot} /></span>
-          <VStack gap={0.5}>
-            <Text weight="semibold">Your agent</Text>
-            <Text type="supporting" color="secondary">
-              {frozen ? "Turned off. It sends nothing." : hasApproved(state)
-                ? `Sends refills to ${both(state.wallets.filter((w) => w.approved).map((w) => `your ${w.name} wallet`))}, inside your limits.`
-                : `Waits until you approve ${state.wallets.length === 1 ? `your ${walletWords(state)}` : "a wallet"}.`} Key {print(agent)}
-            </Text>
-          </VStack>
-          <div className="end">
-            <Switch
-              label="Agent may send refills"
-              isLabelHidden
-              value={!frozen}
-              isLoading={busy}
-              isDisabled={!canAct}
-              disabledMessage={account.role === "viewer" ? "Only an admin can change this." : "Unlock your key first."}
-              onChange={(on) => void act(() => setFrozen(state, !on), on ? "Agent turned on." : "Agent turned off.")}
-            />
-          </div>
-        </div>
-        {trouble && <div className="row">{trouble}</div>}
-        <Row label="Agent's key" note="Change it when someone else may have it. The old key stops working." end={<RenewAgent />} />
-        <div className="row member">
-          <span className="bubble"><Icon icon={Eye} /></span>
-          <VStack gap={0.5}>
-            <Text weight="semibold">{isYou ? "Anyone else who signs in" : "You, and anyone else who signs in"}</Text>
-            <Text type="supporting" color="secondary">Has a password but no key. What {account.team ? "an admin chooses" : "they choose"} here only happens if the owner signs it.</Text>
-          </VStack>
-          <div className="end"><Badge variant="neutral" label={account.team ? "No key" : "Admin"} /></div>
-        </div>
-      </Group>
+      </section>
       {account.team && account.role === "admin" && <Team />}
       <Group title="What each role can do">
         <div className="scroll" tabIndex={0} role="region" aria-label="What each role can do">

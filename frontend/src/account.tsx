@@ -2,7 +2,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Card } from "@astryxdesign/core/Card";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -11,7 +10,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { About, Group, Row, useAct, useTreasury } from "./parts.tsx";
+import { About, Group, Row, Steps, useAct, useTreasury } from "./parts.tsx";
 import { api, hasPassword } from "./treasury.ts";
 import { signWithWallet } from "./wallet.ts";
 
@@ -116,34 +115,33 @@ function useForm(ask: keyof typeof FORMS, refresh: () => Promise<void>, { onDone
 export function SignedOut({ isNew, isTeam, isExpired, code, refresh }: { isNew: boolean; isTeam: boolean; isExpired: boolean; code?: string; refresh: () => Promise<void> }) {
   const { form, submit, inputs, send, trouble, byWallet, busy } = useForm(isNew ? "up" : "in", refresh, { isTeam, code });
   return (
-    <Card padding={6} className="door">
-      <form className="form" ref={form} onSubmit={submit} noValidate>
-        <VStack gap={2}>
-          <Heading level={1} id="title" tabIndex={-1}>{isNew ? "Create your account" : "Sign in"}</Heading>
-          <About>
-            {isNew ? `${isTeam ? "You become the first admin of this server, and can invite others then" : "This server has one account, and it is yours"}. It shows you the dashboard. Moving money out of the treasury still takes your owner key.`
-              : isTeam ? "This opens the dashboard. Moving money out of the treasury still takes the owner key."
-              : "This opens the dashboard. Moving money out of the treasury still takes your owner key."}
-          </About>
+    <form className="form" ref={form} onSubmit={submit} noValidate>
+      <VStack gap={2}>
+        {isNew && <Steps n={1} />}
+        <Heading level={1} id="title" tabIndex={-1}>{isNew ? "Create your account" : "Sign in"}</Heading>
+        <About>
+          {isNew ? `${isTeam ? "You become the first admin of this server, and can invite others then" : "This server has one account, and it is yours"}. It shows you the dashboard. Moving money out of the treasury still takes your owner key.`
+            : isTeam ? "This opens the dashboard. Moving money out of the treasury still takes the owner key."
+            : "This opens the dashboard. Moving money out of the treasury still takes your owner key."}
+        </About>
+      </VStack>
+      {isExpired && !isNew && <Banner status="info" title="Your session has ended" description="Sign in again to go on. Your treasury and your agent are not affected." />}
+      {inputs}
+      {send}
+      {/* The first admin of a team needs an email address, which a wallet does not have. */}
+      {!(isNew && isTeam) && (
+        <VStack gap={2} className="or">
+          <Button label={isNew ? "Sign up with a Stellar wallet" : "Sign in with a Stellar wallet"} isDisabled={busy} onClick={() => void byWallet()} />
+          <Text type="supporting" color="secondary" display="block">
+            {isNew ? "Needs the setup code too, but no name and no password. You can set those later in Settings." : "The one you connected in Settings, or signed up with."} It signs a message and moves no money.
+          </Text>
         </VStack>
-        {isExpired && !isNew && <Banner status="info" title="Your session has ended" description="Sign in again to go on. Your treasury and your agent are not affected." />}
-        {inputs}
-        {send}
-        {/* The first admin of a team needs an email address, which a wallet does not have. */}
-        {!(isNew && isTeam) && (
-          <VStack gap={2} hAlign="start" className="or">
-            <Button label={isNew ? "Sign up with a Stellar wallet" : "Sign in with a Stellar wallet"} isDisabled={busy} onClick={() => void byWallet()} />
-            <Text type="supporting" color="secondary" display="block">
-              {isNew ? "Needs the setup code too, but no name and no password. You can set those later in Settings." : "The one you connected in Settings, or signed up with."} It signs a message and moves no money.
-            </Text>
-          </VStack>
-        )}
-        {trouble}
-        {!isNew && <Text type="supporting" color="secondary" display="block">
-          Forgot the password? {isTeam ? "An admin can give you a link for a new one." : <>Whoever runs the server can <Link href="/docs#run/password" type="supporting" hasUnderline>reset it</Link>.</>}
-        </Text>}
-      </form>
-    </Card>
+      )}
+      {trouble}
+      {!isNew && <Text type="supporting" color="secondary" display="block">
+        Forgot the password? {isTeam ? "An admin can give you a link for a new one." : <>Whoever runs the server can <Link href="/docs#run/password" type="supporting" hasUnderline>reset it</Link>.</>}
+      </Text>}
+    </form>
   );
 }
 
@@ -151,21 +149,19 @@ export function SignedOut({ isNew, isTeam, isExpired, code, refresh }: { isNew: 
 export function Join({ token, onDone }: { token: string; onDone: () => Promise<void> }) {
   const { form, submit, inputs, send, trouble } = useForm("join", onDone, { token });
   return (
-    <Card padding={6} className="door">
-      <form className="form" ref={form} onSubmit={submit} noValidate>
-        <VStack gap={2}>
-          <Heading level={1} id="title" tabIndex={-1}>Choose your password</Heading>
-          <About>
-            An admin gave you access to this treasury's dashboard. Moving money out of the treasury still takes the owner key.{" "}
-            <Link href="/docs#questions/data" hasUnderline>What is kept about you</Link>
-          </About>
-        </VStack>
-        {inputs}
-        {send}
-        {trouble}
-        <Text type="supporting" color="secondary" display="block">Did you choose one already? <Link href="/dashboard" type="supporting" hasUnderline>Sign in</Link>.</Text>
-      </form>
-    </Card>
+    <form className="form" ref={form} onSubmit={submit} noValidate>
+      <VStack gap={2}>
+        <Heading level={1} id="title" tabIndex={-1}>Choose your password</Heading>
+        <About>
+          An admin gave you access to this treasury's dashboard. Moving money out of the treasury still takes the owner key.{" "}
+          <Link href="/docs#questions/data" hasUnderline>What is kept about you</Link>
+        </About>
+      </VStack>
+      {inputs}
+      {send}
+      {trouble}
+      <Text type="supporting" color="secondary" display="block">Did you choose one already? <Link href="/dashboard" type="supporting" hasUnderline>Sign in</Link>.</Text>
+    </form>
   );
 }
 

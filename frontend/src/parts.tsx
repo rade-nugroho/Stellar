@@ -1,24 +1,34 @@
 // Small pieces that more than one page uses.
-import { createContext, use, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, use, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Avatar, type AvatarSize } from "@astryxdesign/core/Avatar";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
+import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
+import { ProgressBar } from "@astryxdesign/core/ProgressBar";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { StatusDot, type StatusDotVariant } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput, type TextInputProps } from "@astryxdesign/core/TextInput";
 import { useToast } from "@astryxdesign/core/Toast";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Copy } from "lucide-react";
+import { Check, Copy, type LucideIcon } from "lucide-react";
 import { encode } from "uqr";
 import { chainOf } from "../../backend/src/chains.ts";
 import { useCurrency } from "./money.ts";
+import { both, type Stage } from "./news.ts";
 import { draw } from "./photo.ts";
 import { useSettings } from "./settings.ts";
-import { ASKED, holdsKey, isAddress, renewAgent, type Account, type Live, type Wallet } from "./treasury.ts";
+import { toUnits } from "../../backend/src/treasury.ts";
+import {
+  amount, ASKED, holdsKey, inWallets, isAddress, onItsWay, renewAgent, units, walletWords, type Account, type Live, type Wallet,
+} from "./treasury.ts";
 
 /** What every page of a running treasury can read. */
 export const Treasury = createContext<{
@@ -53,6 +63,13 @@ export function Face({ size }: { size: AvatarSize }) {
     ? <canvas ref={canvas} className="face" style={{ width: size, height: size }} aria-hidden="true" />
     : <Avatar name={name || role.split(",")[0]} alt="" size={size} tooltip={false} />;
 }
+
+/** Everything the owner has on every chain. What can't be read is left out, and `unread` names it. */
+export const total = (state: Live) =>
+  [state.balance, state.purse?.balance, ...state.wallets.map((w) => w.balance)].reduce((sum, one) => sum + units(one), onItsWay(state));
+export const unread = ({ wallets, purse }: Live) =>
+  both([...wallets.filter((w) => w.balance === null).map((w) => w.name), ...(purse === null ? ["the purse"] : [])]);
+export const short = (address: string) => `${address.slice(0, 5)}…${address.slice(-5)}`;
 
 /** The same amount in the person's own currency. */
 export function Local({ value }: { value: bigint }) {
@@ -162,12 +179,12 @@ export function WalletAddress({ wallet: { domain, name, address, account, troubl
 export const networkName = ({ network }: Live) => (network === "local" ? "Local network, test money" : "Stellar testnet");
 export const explorer = ({ treasury }: Live) => `https://stellar.expert/explorer/testnet/contract/${treasury}`;
 
-/** Copies an address. In the menu it is only an icon. */
 /** The logo at the top of the menu. */
-export const Home = () => (
+export const Logo = () => (
   <a className="home" href="/"><img src="/logo.svg" alt="Tyche" width="127" height="32" /></a>
 );
 
+/** Copies an address. In the menu it is only an icon. */
 export function CopyButton({ value, isIcon, what = "address" }: { value: string; isIcon?: boolean; what?: string }) {
   const toast = useToast();
   async function copy() {
@@ -230,6 +247,92 @@ export const AmountInput = (props: Omit<TextInputProps, "type" | "inputMode" | "
   <TextInput {...props} inputMode="decimal" autoComplete="off" width="100%" />
 );
 
+/** Reads an amount above zero, or says what is wrong with it. */
+export function read(value: string): [units: bigint, wrong?: string] {
+  try {
+    const amount = toUnits(value);
+    return amount ? [amount] : [0n, "Enter an amount above zero."];
+  } catch (error) {
+    return [0n, (error as Error).message];
+  }
+}
+export const invalid = (message?: string) => (message ? { type: "error" as const, message } : undefined);
+export const Form = ({ onSubmit, children }: { onSubmit: () => void; children: ReactNode }) => (
+  <form
+    noValidate
+    className="form"
+    onSubmit={(event: FormEvent) => {
+      event.preventDefault();
+      onSubmit();
+    }}
+  >
+    {children}
+  </form>
+);
+/** What the numbers are now and what they become. The last one is the result. */
+export const Sums = ({ title, rows, children }: {
+  title: string;
+  rows: [label: string, value: string][];
+  children?: ReactNode;
+}) => (
+  <Card padding={5} className="sums">
+    <VStack gap={4}>
+      <Heading level={2}>{title}</Heading>
+      <dl>
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt><Text color="secondary">{label}</Text></dt>
+            <dd><Text hasTabularNumbers>{value}</Text></dd>
+          </div>
+        ))}
+      </dl>
+      {children}
+    </VStack>
+  </Card>
+);
+/** The last look before money moves. */
+export const Confirm = ({ title, action, isOpen, onClose, onConfirm, children }: {
+  title: string; action: string; isOpen: boolean; onClose: () => void; onConfirm: () => void; children: ReactNode;
+}) => (
+  <Dialog isOpen={isOpen} onOpenChange={onClose} width={520}>
+    {isOpen && (
+      <Layout
+        height="auto"
+        header={<DialogHeader title={title} hasDivider={false} />}
+        content={<LayoutContent><VStack gap={3}>{children}</VStack></LayoutContent>}
+        footer={
+          <LayoutFooter hasDivider={false}>
+            <HStack gap={2} justify="end" wrap="wrap">
+              <Button label="Cancel" onClick={onClose} />
+              <Button label={action} variant="primary" onClick={onConfirm} />
+            </HStack>
+          </LayoutFooter>
+        }
+      />
+    )}
+  </Dialog>
+);
+/** The parts of a page. The address keeps the open one, and the first is open when it names none. */
+export const Tabs = ({ page, tabs, here, label }: { page: string; tabs: Record<string, readonly [label: string, icon: LucideIcon, ...unknown[]]>; here: string; label: string }) => (
+  <TabList value={Object.hasOwn(tabs, here) ? here : Object.keys(tabs)[0]} onChange={(value) => (location.hash = `${page}/${value}`)} hasDivider aria-label={label}>
+    {Object.entries(tabs).map(([value, [name, icon]]) => <Tab key={value} value={value} label={name} icon={<Icon icon={icon} />} />)}
+  </TabList>
+);
+/** Numbers side by side. */
+export const Tiles = ({ list }: { list: [label: string, value: string, note?: string][] }) => (
+  <dl className="tiles">
+    {list.map(([label, value, note]) => (
+      <div key={label}>
+        <dt><Text type="supporting" color="secondary">{label}</Text></dt>
+        <dd>
+          <Text type="large" weight="semibold" display="block" hasTabularNumbers>{value}</Text>
+          <Text type="supporting" color="secondary" display="block">{note}</Text>
+        </dd>
+      </div>
+    ))}
+  </dl>
+);
+
 /** A box of related rows. */
 export const Group = ({ title, about, children }: { title: string; about?: ReactNode; children: ReactNode }) => (
   <section className="group">
@@ -262,3 +365,102 @@ export const Setting = ({ title, about, children }: { title: string; about: Reac
   </section>
 );
 export const About = ({ children }: { children: ReactNode }) => <Text as="p" display="block" color="secondary">{children}</Text>;
+
+// ---------- what happens, step by step ----------
+
+const STAGES: Record<Stage, [words: string, look: StatusDotVariant]> = {
+  ok: ["Ready", "success"], now: ["Now", "warning"], wait: ["Waiting", "neutral"], stop: ["Stopped", "error"],
+};
+export interface PathStep {
+  icon: LucideIcon;
+  title: string;
+  note: string;
+  value?: string;
+  stage?: Stage;
+  fix?: [label: string, href: string];
+}
+/** Steps that follow each other, side by side, or below each other when there is little room. */
+export const Path = ({ label, steps }: { label: string; steps: PathStep[] }) => (
+  <div className="path">
+    <ol aria-label={label}>
+      {steps.map(({ icon, title, note, value, stage, fix }) => (
+        <li key={title} className={stage}>
+          <span className="bubble"><Icon icon={icon} size="sm" /></span>
+          <div>
+            <Text type="supporting" color="secondary" display="block">{title}</Text>
+            {value && <Text weight="semibold" display="block" hasTabularNumbers>{value}</Text>}
+            <Text type="supporting" color={value ? "secondary" : "primary"} display="block">{note}</Text>
+            {stage && (
+              <span className="stage">
+                <span aria-hidden="true"><StatusDot variant={STAGES[stage][1]} label="" isPulsing={stage === "now"} /></span>
+                <Text type="supporting" weight="medium">{STAGES[stage][0]}</Text>
+              </span>
+            )}
+            {fix && <Link href={fix[1]} hasUnderline>{fix[0]}</Link>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  </div>
+);
+
+const setup = (ours: string): [title: string, note: string][] => [
+  ["Create your account", "It opens this dashboard."],
+  ["Create your treasury", "A vault on Stellar that only your owner key can open."],
+  [`Approve your ${ours}`, "The agent can only send to a wallet you approved."],
+  ["Add USDC", `This is what the agent refills your ${ours} from.`],
+  ["First refill", `The agent does this by itself when ${ours === "wallets" ? "a wallet" : `your ${ours}`} is low.`],
+];
+const STEPS = setup("").length;
+/** Where someone new is, from signing up to the first refill. */
+export const Steps = ({ n }: { n: number }) => (
+  <div className="steps">
+    <Text type="supporting" weight="medium" color="secondary">Step {n} of {STEPS}</Text>
+    <span aria-hidden="true">{Array.from({ length: STEPS }, (_, i) => <i key={i} className={i < n - 1 ? "done" : i === n - 1 ? "now" : undefined} />)}</span>
+  </div>
+);
+/** The way to a working treasury. `done` starts at the treasury, because the account is there by now. `body` belongs to the step that is next. */
+export function Checklist({ done: later, wallets, body }: { done: boolean[]; wallets: Wallet[]; body: ReactNode }) {
+  const done = [true, ...later];
+  const next = done.indexOf(false);
+  return (
+    <ol className="checks">
+      {setup(walletWords({ wallets })).map(([title, note], i) => (
+        <li key={title} className={done[i] ? "item done" : "item"} aria-current={i === next ? "step" : undefined}>
+          <span className="bubble">{done[i] ? <Icon icon={Check} size="sm" /> : <span aria-hidden="true">{i + 1}</span>}</span>
+          <div>
+            <Text weight="semibold" display="block">{title}{done[i] && <span className="unseen">, done</span>}</Text>
+            {!done[i] && <Text type="supporting" color="secondary" display="block">{note}</Text>}
+            {i === next && <div className="body">{body}</div>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+// ---------- limits ----------
+
+/** A part of a whole, with both in words. */
+export const Share = ({ label, part, all, words }: { label: string; part: number; all: number; words: string }) => (
+  <ProgressBar label={label} value={Math.min(part, all)} max={all} variant={part >= all ? "error" : "neutral"} hasValueLabel formatValueLabel={() => words} />
+);
+/** How much of one of the agent's limits is used. */
+export function Used({ of }: { of: "per_day" | "max_exposure" }) {
+  const { state } = useTreasury();
+  const { policy, usage } = state.status;
+  const used = units(of === "per_day" ? usage.sent_today : usage.exposure), limit = units(policy[of]);
+  const held = inWallets(state), there = held !== null && held < used ? held : used;
+  const place = state.wallets.length === 1 ? `on ${state.wallets[0].name}` : "in your wallets";
+  const note = of === "per_day" ? "Resets at midnight UTC."
+    : !used ? "Nothing is counted right now."
+    : held === null ? `Can't tell how much is still ${place}.`
+    : there === used ? `All of it is ${place}.`
+    : `${amount(there)} of it is ${place}. ${amount(used - there)} is spent or on its way.`;
+  return (
+    <VStack gap={1} className="used">
+      <Share label={of === "per_day" ? "Sent today" : "Counted now"} part={used >= limit ? 1 : Number((used * 1000n) / limit) / 1000} all={1} words={`${amount(used)} of ${amount(limit)}`} />
+      <Text type="supporting" color="secondary">{used >= limit ? `Limit reached. ${note}` : note}</Text>
+    </VStack>
+  );
+}

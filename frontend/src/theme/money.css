@@ -1,0 +1,11 @@
+/* Where money is, in both modes: red in the treasury and gold in the wallets on other chains. */
+:root {
+  --money-safe: light-dark(#e5461f, #ff5a36);
+  --money-out: light-dark(#e0a21b, #ffc14d);
+  --on-money: #160503;
+  /* The one box on a page that carries the main number. */
+  --hero: light-dark(#faf9f8, #1d1a1b);
+}
+/* mode.js sets this before the first paint. Astryx sets it again when the mode changes. */
+html { color-scheme: light; background: #ffffff; }
+html[data-theme="dark"] { color-scheme: dark; background: #141213; }
