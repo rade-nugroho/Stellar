@@ -8,7 +8,7 @@ const seed = "5a".repeat(32);
 const heard: Record<string, () => void> = {};
 Object.assign(globalThis, { addEventListener: (name: string, then: () => void) => void (heard[name] = then), localStorage: { getItem: (key: string) => (key === "owner-seed" ? seed : null) } });
 const { ASKED, exact, onItsWay, plain, isMeant, recordSpent, setFrozen, shouldPromptSpent, spent, withdrawal } = await import("../src/treasury.ts");
-const { agentNews, answer, blockedBy, trail, walletNews } = await import("../src/news.ts");
+const { agentNews, answer, blockedBy, nextStep, refillSteps, trail, walletNews } = await import("../src/news.ts");
 const { nextAlertState } = await import("../src/alerts.ts");
 type Live = Parameters<typeof recordSpent>[0];
 
@@ -206,4 +206,85 @@ test("the last refill is followed only as far as the networks have shown it", ()
   assert.deepEqual(steps("arrived"), ["done: Signed by the agent", "done: Left Stellar", "done: Arrived on Base"]);
   assert.deepEqual(steps("undelivered"), ["done: Signed by the agent", "done: Left Stellar", "bad: Circle did not deliver it to Base"]);
   assert.deepEqual(steps("failed"), ["done: Signed by the agent", "bad: Failed, nothing moved"]);
+});
+
+/** What the refill path says, as "stage" per step. Starts from a treasury where all is well. */
+const path = (change: Change = {}, status: object = {}) =>
+  Object.fromEntries(refillSteps(well(change, status)).map((step) => [step.id, step]));
+type Change = { remote?: string | null; approved?: boolean; thought?: string; transfers?: ReturnType<typeof refill>[]; [part: string]: unknown };
+const well = ({ remote = String(100 * USDC), approved = true, ...change }: Change = {}, status: object = {}) =>
+  ({
+    balance: String(900 * USDC), transfers: [], thought: "Base has 100.00 USDC, above the 50.00 USDC floor", ...change,
+    wallets: [{
+      domain: 6, name: "Base", floor: String(50 * USDC), target: String(100 * USDC), balance: remote, approved, thought: change.thought ?? "",
+      onTheWay: pendingSum(change.transfers ?? []),
+    }, ...((change.more as object[]) ?? [])],
+    status: {
+      frozen: false,
+      policy: { per_transfer: String(100 * USDC), per_day: String(250 * USDC), max_exposure: String(400 * USDC), max_fee: String(USDC) },
+      usage: { sent_today: String(100 * USDC), exposure: String(100 * USDC), returned: "0" },
+      ...status,
+    },
+  }) as unknown as Live;
+const stages = (steps: ReturnType<typeof path>) => Object.values(steps).map((step) => step.stage).join(" ");
+
+test("the refill path follows a refill from the treasury to Base", () => {
+  assert.equal(stages(path()), "ok ok ok ok ok");
+  assert.equal(stages(path({ remote: "0", thought: "Base has 0.00 USDC, below the 50.00 USDC floor" })), "ok now ok ok wait");
+  assert.equal(stages(path({ remote: "0", transfers: [refill(100, "sending")] })), "ok ok now wait wait");
+  assert.equal(stages(path({ remote: "0", transfers: [refill(100, "burned")] })), "ok ok ok now wait");
+  assert.equal(stages(path({ transfers: [refill(100, "arrived")] })), "ok ok ok ok ok");
+});
+test("the refill path shows where it is stopped, and where to solve it", () => {
+  const low = (cause: string) => ({ remote: "0", thought: `Base needs money but ${cause} leaves only 0.00 USDC` });
+  assert.equal(stages(path({ remote: "0" }, { frozen: true })), "ok wait stop ok wait");
+  assert.equal(path({ approved: false }).rules.fix![1], "#agent/limits");
+  assert.equal(path(low("today's limit")).rules.fix![1], "#agent/limits");
+  assert.equal(path(low("the exposure limit")).rules.fix![1], "#funds/record");
+  assert.equal(path(low("the treasury balance")).treasury.fix![1], "#funds/add");
+  assert.equal(path(low("the treasury balance")).rules.stage, "ok");
+  assert.equal(path({ balance: "0" }).treasury.stage, "stop");
+  assert.equal(path({ remote: "0", transfers: [refill(100, "undelivered")] }).circle.stage, "stop");
+  const stolen = path({ thought: "Someone else used the agent's key. Transfers are frozen" }, { frozen: true });
+  assert.deepEqual([stolen.agent.stage, stolen.agent.fix![1]], ["stop", "#agent"]);
+  assert.equal(path({ thought: "The treasury does not accept this server's agent key. The owner can give it a new one" }).agent.stage, "stop");
+});
+test("a Base balance that can't be read is unknown, not zero", () => {
+  const { agent, wallets } = path({ remote: null });
+  assert.deepEqual([agent.stage, wallets.value, wallets.stage], ["wait", "Unknown", "wait"]);
+});
+
+test("Home asks for one thing, the most pressing one", () => {
+  const one = BigInt(USDC);
+  const next = (change: Change = {}, gone = 0n, status: object = {}) => nextStep(well(change, status), gone);
+  const low = (cause: string) => ({ remote: "0", transfers: [refill(100, "arrived")], thought: `Base needs money but ${cause} leaves only 0.00 USDC` });
+
+  assert.deepEqual(next({ approved: false, balance: "0", remote: "0" }), { is: "setup", done: [true, false, false, false] });
+  assert.deepEqual(next({ balance: "0", remote: "0" }), { is: "setup", done: [true, true, false, false] });
+  assert.deepEqual(next({ remote: "0" }), { is: "setup", done: [true, true, true, false] });
+  assert.equal(next({ balance: "0", transfers: [refill(100, "arrived")] }, 40n * one)?.is, "empty");
+  assert.equal(next(low("today's limit"), 40n * one)?.is, "stopped");
+  assert.equal(next({ ...low("today's limit"), transfers: [] })?.is, "stopped"); // not even the first refill can go out
+  assert.equal(next(low("the exposure limit"), 1n)?.is, "spent");
+  assert.equal(next(low("the exposure limit"))?.is, "stopped");
+  assert.equal(next({}, 40n * one)?.is, "spent");
+  assert.equal(next({}, one / 2n)?.is, "fine"); // bridge fees are no news
+  assert.equal(next()?.is, "fine");
+});
+test("with several wallets the path names the low one, and setup asks for each approval until there is money", () => {
+  const ethereum = (balance: number | null, approved = true) => ({
+    domain: 0, name: "Ethereum", floor: String(20 * USDC), target: String(60 * USDC), balance: balance === null ? null : String(balance * USDC),
+    approved, thought: "", onTheWay: "0",
+  });
+  const low = path({ more: [ethereum(5)] });
+  assert.deepEqual([low.agent.note, low.agent.value, low.wallets.value, low.wallets.stage], ["Ethereum is low. Choosing an amount", "A line per wallet", "105.00 USDC", "wait"]);
+  assert.equal(path({ more: [ethereum(null)] }).wallets.value, "Unknown");
+  assert.equal(stages(path({ more: [ethereum(0, false)] })), "ok ok ok ok ok"); // not one the agent may fill
+  assert.deepEqual(nextStep(well({ balance: "0", remote: "0", more: [ethereum(0, false)] }), 0n, null), { is: "setup", done: [true, false, false, false] });
+  assert.equal(nextStep(well({ more: [ethereum(0, false)] }), 0n, null)?.is, "fine");
+});
+test("while transfers are frozen Home only asks about money that left", () => {
+  assert.equal(nextStep(well({ approved: false }, { frozen: true }), 0n, null), null);
+  assert.equal(nextStep(well({}, { frozen: true }), 40n * BigInt(USDC), null)?.is, "spent");
+  assert.equal(nextStep(well({ thought: "Someone else used the agent's key. Transfers are frozen" }, { frozen: true }), 40n * BigInt(USDC), null), null);
 });

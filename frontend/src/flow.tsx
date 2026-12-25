@@ -1,26 +1,21 @@
-// The Money flow page: where USDC came from and where it went, as the chain recorded it.
+// The map on the Transactions page: where USDC came from and where it went, as the chain recorded it.
 import "@xyflow/react/dist/base.css";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import {
   ControlButton, Controls, Handle, MarkerType, Position, ReactFlow, type Edge, type Node, type NodeProps, type ReactFlowInstance, type XYPosition,
 } from "@xyflow/react";
-import { ArrowDownLeft, ArrowUpRight, Globe, Landmark, Expand, ReceiptText, UsersRound, Wallet, WalletCards } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Expand, Globe, Landmark, ReceiptText, UsersRound, Wallet, WalletCards } from "lucide-react";
 import { chainOf } from "../../backend/src/chains.ts";
-import { perAddress, trace, useMoney, type Movement } from "./money.ts";
-import { When, Tx } from "./overview.tsx";
-import { About, Address, CopyButton, useTreasury, useWidth } from "./parts.tsx";
-import { amount, exact, units, type Live } from "./treasury.ts";
+import { bought, perAddress, trace, type Movement } from "./money.ts";
+import { About, Address, CopyButton, short, useTreasury, useWidth } from "./parts.tsx";
+import { Entries, useHistory } from "./transactions.tsx";
+import { amount, units, type Live } from "./treasury.ts";
 
 /** base: a wallet on another chain. payee: who the purse paid. */
 type Place = "in" | "treasury" | "base" | "spent" | "purse" | "out" | "payee";
@@ -31,7 +26,6 @@ type Spot = Node<{
   onPick?: () => void; isPicked?: boolean;
 }, "spot">;
 
-const short = (address: string) => `${address.slice(0, 5)}…${address.slice(-5)}`;
 const nameOf = (address: string, { purse }: Live) => (address === purse?.address ? "Agent's purse" : short(address));
 const times = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const total = (list: Movement[]) => list.reduce((sum, m) => sum + units(m.amount), 0n);
@@ -41,7 +35,7 @@ const ICONS = { in: ArrowDownLeft, treasury: Landmark, base: Wallet, spent: Rece
 
 /** On a narrow screen money leaves the treasury on the left and every other place on the right, so no line crosses a box. */
 function SpotNode({ data: { place, title, value, note, holds, isWide, onPick, isPicked } }: NodeProps<Spot>) {
-  const enters = isWide || place === "base" || place === "purse" || place === "out" ? Position.Left : Position.Right;
+  const enters = isWide || ["base", "purse", "out"].includes(place) ? Position.Left : Position.Right;
   const leaves = isWide || place !== "treasury" ? Position.Right : Position.Left;
   return (
     <>
@@ -59,7 +53,7 @@ const NODES = { spot: SpotNode };
 
 /** On a narrower screen the whole map shrinks. */
 const SMALLEST = 300;
-const TONES = { "to-treasury": "var(--color-accent)", "to-base": "var(--color-warning)", "to-out": "var(--line)" };
+const TONES = { "to-treasury": "var(--money-safe)", "to-base": "var(--money-out)", "to-out": "var(--line)" };
 
 /** `most`: how many addresses to show on each side before the rest become one group. */
 function drawing(state: Live, list: Movement[], paid: Movement[], gone: bigint, width: number, most: number) {
@@ -97,7 +91,7 @@ function drawing(state: Live, list: Movement[], paid: Movement[], gone: bigint, 
   if (!left.length) left.push({ id: "in-none", place: "in", title: "Deposits", value: amount(0n), note: "Nothing yet", holds: (m) => !m.out });
 
   const treasury: Item = {
-    id: "treasury", place: "treasury", title: "Your treasury", value: amount(units(state.balance)), note: "On Stellar",
+    id: "treasury", place: "treasury", title: "Treasury", value: amount(units(state.balance)), note: "On Stellar",
     address: state.treasury, link: stellar(state, state.treasury), holds: (m) => !m.paid,
   };
   const wallets = state.wallets.map((w) => {
@@ -159,10 +153,9 @@ const WHOLE = { padding: { top: "8px", bottom: "48px", x: "4px" }, maxZoom: 1 } 
 
 export default function Flow() {
   const { state, gone } = useTreasury();
-  const money = useMoney(state.balance);
+  const { money, list: entries } = useHistory();
   const [box, width] = useWidth<HTMLDivElement>();
   const map = useRef<HTMLDivElement>(null), flow = useRef<ReactFlowInstance<Spot> | null>(null);
-  const [filter, setFilter] = useState("all");
   const [most, setMost] = useState(4);
   const [picked, setPicked] = useState<string>();
   /** Where the person put things. */
@@ -170,9 +163,7 @@ export default function Flow() {
   const [isFull, setFull] = useState(false);
 
   const list = money?.list ?? [];
-  const paid = useMemo(() => (state.purse?.payments ?? []).filter((p) => p.status === "paid").map((p, i): Movement => (
-    { id: `paid-${p.at}-${i}`, hash: p.hash ?? "", at: p.at, amount: p.amount, out: true, other: p.payTo, paid: p.url }
-  )), [state.purse]);
+  const paid = useMemo(() => bought(state.purse), [state.purse]);
   const { spots, edges, height, isWide } = useMemo(
     () => drawing(state, list, paid, gone, Math.max(width, SMALLEST), most),
     [state, money, paid, gone, width, most],
@@ -186,8 +177,8 @@ export default function Flow() {
   const nodes = spots.map((s): Spot => (
     { ...s, position: moved[s.id] ?? s.position, className: dim(s.id), data: { ...s.data, isPicked: s.id === picked, onPick: () => pick(s.id) } }
   ));
-  const shown = (chosen ? [...list, ...paid].filter(chosen.data.holds!) : list.filter((m) => filter === "all" || m.out === (filter === "out")))
-    .sort((a, b) => b.at - a.at);
+  const traced = new Set(chosen && [...list, ...paid].filter(chosen.data.holds!).map(({ id }) => id));
+  const shown = entries.filter(({ id }) => traced.has(id));
 
   /** A wide map is shown whole. A narrow one starts at the top in full size, or nobody could read it. */
   const show = () => void (isWide ? flow.current?.fitView(WHOLE) : flow.current?.setViewport({ x: 0, y: 4, zoom }));
@@ -208,12 +199,12 @@ export default function Flow() {
         <VStack gap={1}>
           <Heading level={2}>Where your money goes, in USDC</Heading>
           <About>
-            {money ? `Read from the Stellar network, since ${new Date(money.since).toLocaleDateString("en", { day: "numeric", month: "long" })}. ` : "Reading the Stellar network. "}
+            {money ? `Since ${new Date(money.since).toLocaleDateString("en", { day: "numeric", month: "long" })}. ` : "Reading the Stellar network. "}
             Drag and zoom the map. Choose a box to trace its money.
           </About>
         </VStack>
         <div ref={map} className="map">
-          <div ref={box} className="flow" style={isFull ? undefined : { height: height * zoom + 52 }} role="group" aria-label="Map of your money: deposits, your treasury, your wallets, the agent's purse, spending and withdrawals. The list below has every payment.">
+          <div ref={box} className="flow" style={isFull ? undefined : { height: height * zoom + 52 }} role="group" aria-label="Map of your money: deposits, your treasury, your wallets, the agent's purse, spending and withdrawals. The List tab has every transaction.">
             {width > 0 && (
               <ReactFlow
                 key={String(isWide)}
@@ -258,86 +249,22 @@ export default function Flow() {
             {chosen && (
               <VStack gap={2} className="tracing">
                 <HStack justify="between" align="center" gap={3} wrap="wrap">
-                  <Heading level={3}>{chosen.data.title}: {times(shown.length, "payment")}</Heading>
+                  <Heading level={3}>{chosen.data.title}: {times(shown.length, "transaction")}</Heading>
                   <Button label="Stop tracing" size="sm" onClick={() => setPicked(undefined)} />
                 </HStack>
                 {chosen.data.address && (
                   <HStack gap={2} align="center"><Address value={chosen.data.address} /><CopyButton value={chosen.data.address} isIcon /></HStack>
                 )}
                 {chosen.data.link && <Link href={chosen.data.link} isExternalLink hasUnderline>Follow it on a public explorer</Link>}
-                {isFull && <Rows list={shown.slice(0, 20)} />}
+                {shown.length > 0 && <Entries list={shown.slice(0, 100)} />}
+                {shown.length > 100 && <About>The newest 100 of {shown.length}.</About>}
               </VStack>
             )}
           </div>
         </div>
-      </section>
-      <section className="group">
-        <HStack justify="between" align="center" gap={3} wrap="wrap">
-          <Heading level={2}>{chosen ? `Payments of ${chosen.data.title}` : "Money in and out"}</Heading>
-          {chosen
-            ? <Button label="Show all payments" size="sm" onClick={() => setPicked(undefined)} />
-            : (
-              <SegmentedControl label="Payments shown" value={filter} onChange={setFilter}>
-                <SegmentedControlItem value="all" label="All" />
-                <SegmentedControlItem value="in" label="In" />
-                <SegmentedControlItem value="out" label="Out" />
-              </SegmentedControl>
-            )}
-        </HStack>
-        {money && !shown.length ? (
-          <EmptyState
-            title={list.length ? "Nothing here" : "No money has moved yet"}
-            description={list.length ? "Choose something else to see its payments." : "Your first deposit shows up here."}
-            isCompact
-          />
-        ) : <Payments list={shown.slice(0, 100)} />}
-        {shown.length > 100 && <About>The newest 100 of {shown.length} payments.</About>}
       </section>
     </VStack>
   );
 }
 
 const hostOf = ({ paid }: Movement) => new URL(paid!).host;
-const kind = (m: Movement) =>
-  m.paid ? "Paid by the agent" : m.refill !== undefined ? `Refill to ${chainOf(m.refill).name}` : m.out ? "Withdrawal" : "Deposit";
-const Kind = ({ of: m }: { of: Movement }) => (
-  <HStack gap={2} align="center"><Icon icon={m.out ? ArrowUpRight : ArrowDownLeft} color="secondary" /><Text>{kind(m)}</Text></HStack>
-);
-const Sum = ({ of: m }: { of: Movement }) => <Text weight="semibold" hasTabularNumbers>{m.out ? "−" : "+"}{exact(units(m.amount))}</Text>;
-function Who({ of: m }: { of: Movement }): ReactNode {
-  const { state } = useTreasury();
-  if (m.paid) return <Text>{hostOf(m)}</Text>;
-  if (m.refill !== undefined) return <Text>Your {chainOf(m.refill).name} wallet</Text>;
-  if (!m.other) return <Text color="secondary">{m.out ? "Destroyed" : "Created"}</Text>;
-  const link = stellar(state, m.other);
-  return link ? <Link href={link} isExternalLink hasUnderline>{nameOf(m.other, state)}</Link> : <Text>{nameOf(m.other, state)}</Text>;
-}
-const COLUMNS: TableColumn<Movement>[] = [
-  { key: "kind", header: "What", renderCell: (m) => <Kind of={m} /> },
-  { key: "amount", header: "Amount", renderCell: (m) => <Sum of={m} /> },
-  { key: "other", header: "From or to", renderCell: (m) => <Who of={m} /> },
-  { key: "at", header: "Time", width: proportional(0.9), renderCell: (m) => <When at={m.at} /> },
-  { key: "hash", header: "Transaction", renderCell: (m) => <Tx hash={m.hash} /> },
-];
-const Rows = ({ list }: { list: Movement[] }) => (
-  <List hasDividers edge="flush">
-    {list.map((m) => (
-      <ListItem
-        key={m.id}
-        label={<HStack justify="between" align="center" gap={3}><Sum of={m} /><When at={m.at} isSmall /></HStack>}
-        description={
-          <VStack gap={1}>
-            <HStack justify="between" align="center" gap={3}><Kind of={m} /><Tx hash={m.hash} isSmall /></HStack>
-            <Who of={m} />
-          </VStack>
-        }
-      />
-    ))}
-  </List>
-);
-const Payments = ({ list }: { list: Movement[] }) => (
-  <>
-    <div className="wide"><Table data={list} columns={COLUMNS} idKey="id" /></div>
-    <div className="narrow"><Rows list={list} /></div>
-  </>
-);

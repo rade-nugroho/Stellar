@@ -327,7 +327,7 @@ export function spent({ status, wallets, transfers }: Pick<Live, "status" | "wal
   const gone = units(status.usage.exposure) - held - onItsWay({ wallets, transfers });
   return gone > 0n ? gone : 0n;
 }
-/** Whether Overview should invite reviewing estimated spending on destination chains. */
+/** Whether Home should invite reviewing estimated spending on destination chains. */
 export const shouldPromptSpent = (
   state: Pick<Live, "wallets">,
   gone: bigint,

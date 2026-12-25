@@ -1,16 +1,16 @@
 import "@fontsource-variable/plus-jakarta-sans";
 import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
-import "./theme/tyche.css";
-import "./theme/layers.css";
+import "./look.tsx"; // its styles come before the ones of this page
 import "./dashboard.css";
 import "./offline.ts";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -21,50 +21,45 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { TopNav } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Theme } from "@astryxdesign/core/theme";
 import {
-  ArrowLeftRight, BookOpen, ChevronRight, ExternalLink, LayoutDashboard, Settings, SlidersHorizontal, UserRound, UsersRound, WalletCards,
-  Waypoints,
+  ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, BookOpen, Bot, Ellipsis, ExternalLink, House, ReceiptText, Settings, Snowflake, UserRound,
+  type LucideIcon,
 } from "lucide-react";
 import { describe, readCall } from "../../backend/src/treasury.ts";
 import { Join, SignedOut, SignOut } from "./account.tsx";
+import { AgentPage } from "./agent.tsx";
 import { useAlerts } from "./alerts.ts";
 import { Chat } from "./chat.tsx";
 import { Crash } from "./crash.tsx";
+import { Look, ModeButton } from "./look.tsx";
 import { alarm, blockedBy, isRetrying } from "./news.ts";
 import { SettingsPage } from "./options.tsx";
-import { Overview } from "./overview.tsx";
-import { Funds, Rules, Setup } from "./pages.tsx";
-import { About, CopyButton, explorer, Face, Home, networkName, RenewAgent, Treasury, useAct, useRole, useSettled, useTreasury } from "./parts.tsx";
+import { Home } from "./overview.tsx";
+import { Funds, Setup } from "./pages.tsx";
+import { About, CopyButton, explorer, Face, Logo, networkName, RenewAgent, short, Treasury, useAct, useRole, useSettled, useTreasury } from "./parts.tsx";
 import { Unlock, useAutoLock } from "./password.tsx";
-import { PursePage } from "./purse.tsx";
+import { routeOf, type Name } from "./route.ts";
 import { showProfileOf, useSettings } from "./settings.ts";
-import { tycheTheme } from "./theme/tyche.js";
+import { Transactions } from "./transactions.tsx";
 import { api, hasApproved, holdsKey, isLive, isLocked, LOCK, SEED, setFrozen, spent, units, type Account, type State } from "./treasury.ts";
-import { Access, Profile } from "./you.tsx";
+import { Vault } from "./vault.tsx";
+import { Profile } from "./you.tsx";
 
-const Flow = lazy(() => import("./flow.tsx")); // its drawing library is only for this page
-
-const PAGES = {
-  overview: { title: "Overview", icon: LayoutDashboard },
-  flow: { title: "Money flow", icon: Waypoints },
+const PAGES: Record<Name, { title: string; icon: LucideIcon }> = {
+  home: { title: "Home", icon: House },
+  transactions: { title: "Transactions", icon: ReceiptText },
   funds: { title: "Move funds", icon: ArrowLeftRight },
-  rules: { title: "Rules", icon: SlidersHorizontal },
-  purse: { title: "Agent's purse", icon: WalletCards },
-  access: { title: "Access", icon: UsersRound },
+  agent: { title: "Agent & rules", icon: Bot },
   settings: { title: "Settings", icon: Settings },
   profile: { title: "Profile", icon: UserRound },
 };
-type Name = keyof typeof PAGES;
+const MENU: Name[] = ["home", "transactions", "funds", "agent"];
 
-// The address names the page: #funds/withdraw is the withdraw tab of Move funds.
-let route = "overview";
+let route = routeOf("")!;
 const readRoute = () => {
-  const [name] = location.hash.slice(1).split("/");
-  // Anything else is a link inside the page, such as the skip link.
-  if (!name) route = "overview";
-  else if (name === "key") route = "profile"; // its address before the profile page
-  else if (Object.hasOwn(PAGES, name)) route = location.hash.slice(1);
+  const next = routeOf(location.hash);
+  // The same answer for the same address, or React would draw forever.
+  if (next && next.join("/") !== route.join("/")) route = next;
   return route;
 };
 const onRoute = (changed: () => void) => {
@@ -127,13 +122,13 @@ function App() {
   const { state, account, door, failure, refresh } = useServer();
   const [token, setToken] = useState(() => /^#join=(.+)$/.exec(location.hash)?.[1]); // from a link that an admin made
   const [code] = useState(() => /^#setup=(.+)$/.exec(location.hash)?.[1]); // from the link in the server's log
-  const here = useSyncExternalStore(onRoute, readRoute);
-  const [name, tab = ""] = here.split("/") as [Name, string?];
+  const [name, tab] = useSyncExternalStore(onRoute, readRoute);
   const live = !token && state && account && isLive(state);
   const gone = useSettled(live ? spent(state) : 0n);
   useAlerts(state, gone);
   useAutoLock(refresh);
-  const title = token ? "Choose your password" : live ? PAGES[name].title : door ? (door.isNew ? "Create your account" : "Sign in") : "Dashboard";
+  const isViewer = account?.role === "viewer";
+  const title = token ? "Choose your password" : live ? PAGES[name].title : door ? (door.isNew ? "Create your account" : "Sign in") : state && !isViewer ? "Create your treasury" : "Dashboard";
   useEffect(() => void (document.title = `${title} | Tyche Treasury`), [title]);
   const [isMenuOpen, setMenuOpen] = useState(false); // on a phone
   const first = useRef(true);
@@ -151,31 +146,44 @@ function App() {
       description={state ? "Trying again every 2 seconds. The numbers below may be old." : "Trying again every 2 seconds."}
     />
   );
-  const isViewer = account?.role === "viewer";
-  if (!live)
+  if (!token && !state && !door)
     return (
-      <AppShell height="auto" banner={banner} contentPadding={0} topNav={<TopNav heading={<Home />} endContent={state && !token && <SignOut />} />}>
-        <div className="page">{token ? <Join token={token} onDone={async () => {
-          history.replaceState(null, "", "/dashboard");
-          await refresh();
-          setToken(undefined);
-        }} /> : state && isViewer ? <About>There is no treasury here yet. An admin can create it.</About> : state ? <Setup state={state} refresh={refresh} /> : door ? <SignedOut key={String(door.isNew)} {...door} code={code} refresh={refresh} /> : !failure && <Loading />}</div>
+      <AppShell height="auto" banner={banner} contentPadding={0} topNav={<TopNav heading={<Logo />} endContent={<ModeButton />} />}>
+        <div className="page">{!failure && <Loading />}</div>
       </AppShell>
     );
+  if (!live) {
+    const isMaking = Boolean(state && !token && !isViewer);
+    return (
+      <AppShell height="auto" banner={banner} contentPadding={0}>
+        <div className={isMaking ? "entry making" : "entry"}>
+          <div className="side">
+            <header><Logo /><HStack gap={2} align="center"><ModeButton />{state && !token && <SignOut />}</HStack></header>
+            <div className="middle">{token ? <Join token={token} onDone={async () => {
+              history.replaceState(null, "", "/dashboard");
+              await refresh();
+              setToken(undefined);
+            }} /> : state && isViewer ? <About>There is no treasury here yet. An admin can create it.</About>
+              : state ? <Setup refresh={refresh} />
+              : door && <SignedOut key={String(door.isNew)} {...door} code={code} refresh={refresh} />}</div>
+          </div>
+          <Vault />
+        </div>
+      </AppShell>
+    );
+  }
   return (
     <Treasury value={{ state, account, mine: holdsKey(state), canAct: !isViewer && !isLocked(state), locked: isLocked(state), gone, refresh }}>
       <AppShell height="auto" contentPadding={0} mobileNav={{ isOpen: isMenuOpen, onOpenChange: setMenuOpen }} sideNav={<Menu here={name} onLeave={() => setMenuOpen(false)} />}>
         <div className="page">
-          <Header title={title} offline={banner} />
+          <Header here={name} offline={banner} />
           <Crash key={name}>
-          {name === "flow" ? <Suspense fallback={<Loading />}><Flow /></Suspense>
-            : name === "funds" ? <Funds tab={tab} />
-            : name === "rules" ? <Rules />
-            : name === "purse" ? <PursePage />
-            : name === "access" ? <Access />
-            : name === "settings" ? <SettingsPage />
-            : name === "profile" ? <Profile />
-            : <Overview />}
+            {name === "transactions" ? <Transactions tab={tab} />
+              : name === "funds" ? <Funds tab={tab} />
+              : name === "agent" ? <AgentPage tab={tab} />
+              : name === "settings" ? <SettingsPage />
+              : name === "profile" ? <Profile />
+              : <Home />}
           </Crash>
         </div>
         <Chat />
@@ -188,60 +196,65 @@ function Menu({ here, onLeave }: { here: Name; onLeave: () => void }) {
   const { state } = useTreasury();
   const { name } = useSettings();
   const role = useRole();
+  const item = (name: Name) => (
+    <SideNavItem key={name} label={PAGES[name].title} icon={PAGES[name].icon} href={`#${name}`} isSelected={here === name} size="lg" />
+  );
   return (
     <SideNav
-      header={<Home />}
+      header={<Logo />}
+      topContent={
+        <section className="account" aria-label="Your treasury">
+          <Text weight="semibold" display="block">{networkName(state)}</Text>
+          <div className="where">
+            <Text type="supporting" color="secondary">{short(state.treasury)}</Text>
+            <HStack gap={0}>
+              <CopyButton value={state.treasury} isIcon what="treasury address" />
+              {state.network === "testnet" && (
+                <IconButton
+                  label="View the treasury on Stellar Expert"
+                  tooltip="View on Stellar Expert"
+                  icon={<Icon icon={ExternalLink} />}
+                  variant="ghost"
+                  size="sm"
+                  href={explorer(state)}
+                  target="_blank"
+                  rel="noreferrer"
+                />
+              )}
+            </HStack>
+          </div>
+        </section>
+      }
       footer={
-        <section className="account" aria-label="You and your treasury">
+        <div className="foot">
           <a className="you" href="#profile" onClick={onLeave} aria-current={here === "profile" ? "page" : undefined}>
             <Face size={36} />
             <span>
               <Text weight="semibold" display="block" maxLines={1}>{name || "Your profile"}</Text>
               <Text type="supporting" color="secondary" display="block">{role}</Text>
             </span>
-            <Icon icon={ChevronRight} color="secondary" />
           </a>
-          <div>
-            <Text display="block">{state.treasury.slice(0, 5)}…{state.treasury.slice(-5)}</Text>
-            <Text type="supporting" color="secondary" display="block">{networkName(state)}</Text>
-          </div>
-          <HStack gap={0}>
-            <CopyButton value={state.treasury} isIcon />
-            {state.network === "testnet" && (
-              <IconButton
-                label="View the treasury on Stellar Expert"
-                tooltip="View on Stellar Expert"
-                icon={<Icon icon={ExternalLink} />}
-                variant="ghost"
-                size="sm"
-                href={explorer(state)}
-                target="_blank"
-                rel="noreferrer"
-              />
-            )}
-          </HStack>
-        </section>
+          <ModeButton />
+        </div>
       }
     >
-      <SideNavSection title="Dashboard" isHeaderHidden>
-        {Object.entries(PAGES).filter(([name]) => name !== "profile").map(([name, { title, icon }]) => (
-          <SideNavItem key={name} label={title} icon={icon} href={`#${name}`} isSelected={here === name} size="lg" />
-        ))}
-      </SideNavSection>
-      <SideNavSection title="Help" isHeaderHidden className="help">
+      <SideNavSection title="Treasury" isHeaderHidden>{MENU.map(item)}</SideNavSection>
+      <SideNavSection title="More" isHeaderHidden className="help">
+        {item("settings")}
         <SideNavItem label="Documentation" icon={BookOpen} href="/docs" size="lg" />
       </SideNavSection>
     </SideNav>
   );
 }
 
-function Header({ title, offline }: { title: string; offline: ReactNode }) {
+function Header({ here, offline }: { here: Name; offline: ReactNode }) {
   const { state, account, canAct, mine, locked, refresh } = useTreasury();
   const { busy, act, trouble } = useAct(refresh);
   const { frozen } = state.status;
   const stolen = alarm(state), isRenewed = stolen?.startsWith("The agent has a new key");
-  const [words, look] = offline ? (["Not connected", "error"] as const)
-    : frozen ? (["Frozen", "info"] as const)
+  const freeze = () => void act(() => setFrozen(state, true), "Transfers frozen.");
+  // Offline, frozen and stolen have a banner of their own.
+  const [words, look] = offline || frozen || stolen ? []
     : !hasApproved(state) ? (["Needs approval", "warning"] as const)
     : !units(state.balance) ? (["Needs USDC", "warning"] as const)
     : blockedBy(state) ? (["Refills stopped", "warning"] as const)
@@ -250,21 +263,32 @@ function Header({ title, offline }: { title: string; offline: ReactNode }) {
   return (
     <VStack gap={3} className="header">
       <HStack gap={3} align="center" wrap="wrap">
-        <Heading level={1} id="title" tabIndex={-1}>{title}</Heading>
-        <Badge variant={look} label={words} />
-        {/* Before the first approval there is nothing to freeze. */}
-        {canAct && hasApproved(state) && !frozen && (
-          <Button
-            className="freeze"
-            label="Freeze transfers"
-            tooltip="Stops every agent transfer until you unfreeze."
-            isLoading={busy}
-            onClick={() => act(() => setFrozen(state, true), "Transfers frozen.")}
+        <Heading level={1} id="title" tabIndex={-1}>{PAGES[here].title}</Heading>
+        {words && <Badge variant={look} label={words} />}
+        <div className="actions">
+          {here !== "funds" && (
+            <>
+              <Button label="Add USDC" icon={<Icon icon={ArrowDownToLine} />} href="#funds/add" />
+              <Button label="Withdraw" icon={<Icon icon={ArrowUpFromLine} />} href="#funds/withdraw" />
+            </>
+          )}
+          <DropdownMenu
+            button={{ label: "More", icon: <Icon icon={Ellipsis} />, isLoading: busy }}
+            items={[
+              { label: "Record spending", icon: ReceiptText, href: "#funds/record", description: "USDC you spent on other chains" },
+              // Before the first approval there is nothing to freeze.
+              ...(canAct && hasApproved(state) && !frozen ? [{ label: "Freeze transfers", icon: Snowflake, onClick: freeze, description: "Stops the agent until you unfreeze" }] : []),
+            ]}
           />
-        )}
+        </div>
       </HStack>
       {offline}
-      {stolen && <Banner status={isRenewed ? "success" : "error"} title={`${stolen}.`} endContent={!isRenewed && <RenewAgent />} />}
+      {stolen && <Banner status={isRenewed ? "success" : "error"} title={`${stolen}.`} endContent={!isRenewed && (
+        <HStack gap={2} wrap="wrap">
+          {!frozen && <Button label="Freeze transfers" size="sm" isDisabled={!canAct} isLoading={busy} onClick={freeze} />}
+          <RenewAgent />
+        </HStack>
+      )} />}
       {frozen && (
         <Banner
           status="info"
@@ -290,7 +314,7 @@ function Header({ title, offline }: { title: string; offline: ReactNode }) {
           title={!state.request ? "Your signer app approves what you choose here"
             : state.request.answer ?? "Open your signer app to approve this"}
           description={state.request && !state.request.answer ? describe(readCall(state.request.call)) : "The owner key is not in this browser."}
-          endContent={title !== PAGES.profile.title && <Button label="Use a key backup" href="#profile" size="sm" />}
+          endContent={here !== "profile" && <Button label="Use a key backup" href="#profile" size="sm" />}
         />
       )}
     </VStack>
@@ -313,9 +337,9 @@ addEventListener("hashchange", () => /^#(join|setup)=/.test(location.hash) && lo
 addEventListener("storage", ({ key }) => (key === SEED || key === LOCK || key === null) && location.reload());
 
 createRoot(document.getElementById("root")!).render(
-  <Theme theme={tycheTheme} mode="dark">
+  <Look>
     <LayerProvider toast={{ inset: { bottom: 88 } }}>
       <Crash><App /></Crash>
     </LayerProvider>
-  </Theme>,
+  </Look>,
 );

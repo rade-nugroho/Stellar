@@ -109,7 +109,7 @@ The main files and what they import. Helpers, and some imports of `treasury.ts`,
 flowchart TD
     subgraph fe["frontend/src"]
         landing["landing.ts"] --> machine["machine.ts<br/>3D vault"]
-        dashboard["dashboard.tsx"] --> pages["pages.tsx, overview.tsx,<br/>flow.tsx, options.tsx, you.tsx"]
+        dashboard["dashboard.tsx"] --> pages["overview.tsx, transactions.tsx,<br/>pages.tsx, agent.tsx, options.tsx, you.tsx"]
         pages --> fetreasury["treasury.ts<br/>API client, owner's key"]
         pages --> vault["vault.tsx"] --> machine
         docs["docs.tsx"] --> guide["docs/guide.tsx"] --> refill["docs/refill.tsx"]

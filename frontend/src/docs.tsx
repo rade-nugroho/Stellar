@@ -2,8 +2,7 @@
 import "@fontsource-variable/plus-jakarta-sans";
 import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
-import "./theme/tyche.css";
-import "./theme/layers.css";
+import "./look.tsx"; // its styles come before the ones of this page
 import "./dashboard.css";
 import "./offline.ts";
 import "./docs/docs.css";
@@ -19,15 +18,14 @@ import { SideNav, SideNavItem, SideNavSection } from "@astryxdesign/core/SideNav
 import { Text } from "@astryxdesign/core/Text";
 import type { SearchableItem, SearchSource } from "@astryxdesign/core/Typeahead";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Theme } from "@astryxdesign/core/theme";
 import { ArrowLeft, Search } from "lucide-react";
 import { Crash } from "./crash.tsx";
 import { developers } from "./docs/developers.tsx";
 import { guide } from "./docs/guide.tsx";
 import { Language, type Page } from "./docs/pieces.tsx";
 import { reference } from "./docs/reference.tsx";
-import { Home } from "./parts.tsx";
-import { tycheTheme } from "./theme/tyche.js";
+import { Look, ModeButton } from "./look.tsx";
+import { Logo } from "./parts.tsx";
 
 const PAGES: Record<string, Page> = { ...guide, ...developers, ...reference };
 const NAMES = Object.keys(PAGES);
@@ -139,12 +137,13 @@ function Docs() {
         mobileNav={{ isOpen: isMenuOpen, onOpenChange: setMenuOpen }}
         sideNav={
           <SideNav
-            header={<Home />}
+            header={<Logo />}
             topContent={
               <button type="button" className="search" onClick={() => setOpen(true)}>
                 <Search size={18} aria-hidden="true" /> Search <Kbd keys="mod+k" />
               </button>
             }
+            footer={<ModeButton />}
           >
             <SideNavSection title="Dashboard" isHeaderHidden>
               <SideNavItem label="Back to dashboard" icon={ArrowLeft} href="/dashboard" size="sm" />
@@ -199,5 +198,5 @@ function Docs() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <Theme theme={tycheTheme} mode="dark"><LayerProvider><Crash><Docs /></Crash></LayerProvider></Theme>,
+  <Look><LayerProvider><Crash><Docs /></Crash></LayerProvider></Look>,
 );

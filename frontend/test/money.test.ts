@@ -10,7 +10,7 @@ Object.assign(globalThis, {
     removeItem: (key: string) => void kept.delete(key),
   },
 });
-const { balanceOverTime, currencyAt, from, perAddress, number, trace } = await import("../src/money.ts");
+const { balanceOverTime, currencyAt, from, history, perAddress, number, trace } = await import("../src/money.ts");
 const { username, website } = await import("../src/settings.ts");
 const { agentNews, answer, LOST, TOPICS } = await import("../src/news.ts");
 
@@ -25,6 +25,30 @@ test("the balance line is counted back from what the treasury holds now", () => 
 test("money from before the history starts is in the first point", () => {
   const points = balanceOverTime({ since: 5, balance: String(500n * USDC), list: [move(10, 100)] }, 30);
   assert.deepEqual([points[0].at, points[0].balance / USDC], [5, 400n]);
+});
+test("the history shows every refill once, with how far it got", () => {
+  const sent = (hash: string, at: number, status: string) => ({ hash, at, status, amount: String(100n * USDC), why: "", by: "rule", domain: 6 });
+  const list = [
+    move(10, 900),
+    { ...move(20, 100, true, "CB"), hash: "aa", refill: 0 }, // Ethereum has the number 0
+    move(50, 25, true),
+  ];
+  const all = history({ list }, [sent("cc", 60, "sending"), sent("bb", 45, "failed"), sent("aa", 19, "arrived")]);
+  assert.deepEqual(all.map((e) => [e.at, e.kind, e.refill?.status]), [
+    [60, "refill", "sending"], [50, "out", undefined], [45, "refill", "failed"],
+    [20, "refill", "arrived"], [10, "in", undefined],
+  ]);
+  assert.deepEqual(all.filter((e) => e.kind === "refill").map((e) => e.domain), [6, 6, 0]);
+  assert.equal(new Set(all.map((e) => e.id)).size, all.length);
+});
+test("the purse has its own words in the history, with what the agent bought", () => {
+  const payment = (at: number, status: string) => ({ at, status, url: "https://shop.example/a", payTo: "GSHOP", amount: "1", hash: "dd" });
+  const purse = { address: "CPURSE", payments: [payment(30, "paid"), payment(40, "failed")] } as never;
+  const all = history({ list: [move(10, 5, true, "CPURSE"), move(20, 5, false, "CPURSE")] }, [], purse);
+  assert.deepEqual(all.map((e) => [e.at, e.kind, e.paid]), [[30, "pay", "https://shop.example/a"], [20, "unfund", undefined], [10, "fund", undefined]]);
+});
+test("without an answer about the money, the refills still show", () => {
+  assert.equal(history(undefined, [{ hash: "", at: 1, status: "sending", amount: "1", why: "", by: "ai", domain: 6 }]).length, 1);
 });
 test("a later start keeps the balance of that moment", () => {
   const points = from(balanceOverTime({ since: 0, balance: String(250n * USDC), list: [move(10, 300), move(20, 50, true)] }, 30), 15);

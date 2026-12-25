@@ -221,7 +221,7 @@ export interface Machine {
 /** Returns null when the browser has no WebGL; the page reads the same without it. */
 export function createMachine(
   canvas: HTMLCanvasElement,
-  /** `cover` hides the canvas once it reaches the top. `card` keeps the machine in the middle of a small canvas. */
+  /** `cover` hides the canvas once it reaches the top. `card` keeps it in the middle of a small canvas. */
   options: { calm: boolean; cover?: Element; card?: boolean },
 ): Machine | null {
   let renderer: THREE.WebGLRenderer;
@@ -535,12 +535,11 @@ export function createMachine(
   const lava = magma();
   const logo = new THREE.Group();
   const corner = ([x, y]: number[]) => new THREE.Vector2((x! - 1003) / 330, (1000 - y!) / 330);
-  // A card only ever shows the machine.
-  const bars = (options.card ? [] : [
+  const bars = [
     [[509, 250], [826, 250], [613, 1435], [341, 1183]],
     [[875, 550], [1192, 550], [1006, 1585], [825, 1750], [689, 1585]],
     [[1349, 250], [1666, 250], [1498, 1183], [1136, 1435]],
-  ]).map((corners) => {
+  ].map((corners) => {
     const bar = new THREE.Mesh(rough(extrude(new THREE.Shape(corners.map(corner)), 0.85), touch ? 0.12 : 0.07), lava.material);
     bar.castShadow = bar.receiveShadow = true;
     logo.add(bar);

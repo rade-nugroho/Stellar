@@ -7,8 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { toUnits } from "../../backend/src/treasury.ts";
-import { Form, invalid, read } from "./pages.tsx";
-import { About, Address, AmountInput, Group, Row, Setting, useAct, useTreasury } from "./parts.tsx";
+import { About, Address, AmountInput, Form, Group, invalid, read, Row, Setting, useAct, useTreasury } from "./parts.tsx";
 import { buy, createPurse, exact, plain, setPayee, setPurseLimits, takeBack, units, withdrawal, type Live, type Purse } from "./treasury.ts";
 
 export function PursePage() {

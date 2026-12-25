@@ -1,86 +1,112 @@
-// What the treasury holds, what the agent is doing, and the one thing to do next.
+// Home: what there is, the one thing to do next, and where to read more.
+import type { ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
-import { Card } from "@astryxdesign/core/Card";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { ProgressBar } from "@astryxdesign/core/ProgressBar";
-import { StatusDot, type StatusDotVariant } from "@astryxdesign/core/StatusDot";
-import { Step, Stepper } from "@astryxdesign/core/Stepper";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { Timestamp } from "@astryxdesign/core/Timestamp";
 import { VStack } from "@astryxdesign/core/VStack";
-import { chainOf } from "../../backend/src/chains.ts";
-import { usd } from "../../backend/src/treasury.ts";
-import { Accountant } from "./accountant.tsx";
-import { BalanceChart } from "./chart.tsx";
+import { ArrowLeftRight, Bot, ChevronRight, CircleCheck, Gauge, Landmark, OctagonAlert, ReceiptText, Wallet, WalletCards, type LucideIcon } from "lucide-react";
+import { CHAINS } from "../../backend/src/chains.ts";
 import { ConvertButton } from "./convert.tsx";
-import { agentNews, aiNews, alarm, blockedBy, friendly, OUTSIDE, trail, walletNews } from "./news.ts";
-import { About, AddUsdc, Local, WalletAddress, useAct, useTreasury } from "./parts.tsx";
-import { useSettings } from "./settings.ts";
-import {
-  amount, api, exact, hasApproved, inWallets, onItsWay, pendingKnown, setApproved, shouldPromptSpent, units, walletWords, type Transfer,
-} from "./treasury.ts";
-import { Vault } from "./vault.tsx";
+import { agentNews, blockedBy, both, nextStep, OUTSIDE, walletNews, type Next } from "./news.ts";
+import { AddUsdc, Checklist, Local, Steps, total, unread, useAct, useTreasury, WalletAddress } from "./parts.tsx";
+import { Entries, Nothing, useHistory, When } from "./transactions.tsx";
+import { amount, exact, hasApproved, onItsWay, setApproved, setFrozen, units, walletWords } from "./treasury.ts";
 
-export function Overview() {
-  const { state, canAct, gone } = useTreasury();
-  // One step at a time: first the approvals, then the money.
-  const next = !canAct || state.status.frozen ? null : state.wallets.some((w) => !w.approved) ? "approve" : units(state.balance) ? null : "fund";
+export function Home() {
+  const { state, gone } = useTreasury();
+  const next = nextStep(state, gone);
   return (
     <VStack gap={6}>
-      {next && <Next step={next} />}
-      <Balances hasActions={next !== "fund"} />
-      {/* Less than 1 USDC is mostly bridge fees, and matters only when it stops the refills. After a theft it was not the owner. */}
-      {canAct && !alarm(state) && shouldPromptSpent(state, gone, blockedBy(state) === OUTSIDE) && <Spent />}
-      <div className="pair">
-        <Agent />
-        <Limits />
+      <div className="top">
+        <section className="group hero" aria-label="Total balance">
+          <Total />
+          {next && <Step next={next} />}
+        </section>
+        <Accounts />
       </div>
-      <BalanceChart />
-      <Accountant />
-      <Transfers />
+      <Cards />
+      <Recent />
     </VStack>
   );
 }
 
-function Next({ step }: { step: "approve" | "fund" }) {
-  const { state, refresh } = useTreasury();
-  const { busy, act, trouble } = useAct(refresh);
-  const isNew = !state.transfers.length;
-  const waiting = state.wallets.filter((w) => !w.approved);
+function Total() {
+  const { state } = useTreasury();
+  const sum = total(state), missing = unread(state);
   return (
-    <Card padding={6}>
-      <VStack gap={5}>
-        {isNew && (
-          <Stepper activeStep={step === "approve" ? 1 : 2} label="Setting up your treasury">
-            <Step step={0} label="Create your treasury" />
-            <Step step={1} label={`Approve your ${walletWords(state)}`} />
-            <Step step={2} label="Add USDC" />
-          </Stepper>
-        )}
-        {step === "fund" ? (
-          <VStack gap={3}>
-            <Heading level={2}>{isNew ? "Add USDC" : "Your treasury is empty"}</Heading>
-            <AddUsdc />
-          </VStack>
-        ) : (
-          <VStack gap={3} hAlign="start">
-            <Heading level={2}>Approve your {walletWords({ wallets: waiting })}</Heading>
-            <Text as="p">
-              The agent only sends to a wallet you approved. {waiting.length === 1 ? "This is the one it will" : "These are the ones it can"} keep topped up:
-            </Text>
-            {waiting.map((w) => (
+    <VStack gap={1}>
+      <Heading level={4} accessibilityLevel={2} color="secondary" weight="normal">{missing ? `Total balance, without ${missing}` : "Total balance"}</Heading>
+      <Text as="p" display="block" type="display-2" hasTabularNumbers className="balance">
+        {amount(sum)}<Text type="large" color="secondary"> USDC</Text>
+      </Text>
+      <HStack gap={2} align="center" wrap="wrap"><Local value={sum} /><ConvertButton value={sum} /></HStack>
+    </VStack>
+  );
+}
+
+// ---------- the one thing to do next ----------
+
+const Ask = ({ icon, title, note, children, trouble }: { icon: LucideIcon; title: string; note: ReactNode; children?: ReactNode; trouble?: ReactNode }) => (
+  <div className="ask">
+    <span className="bubble"><Icon icon={icon} size="sm" /></span>
+    <div className="say">
+      <div>
+        <Heading level={3} accessibilityLevel={2}>{title}</Heading>
+        <Text as="p" display="block" color="secondary" role="status">{note}</Text>
+      </div>
+      {children && <HStack gap={2} wrap="wrap">{children}</HStack>}
+      {trouble}
+    </div>
+  </div>
+);
+
+function Step({ next }: { next: Next }) {
+  const { state } = useTreasury();
+  const { says, next: when } = agentNews(state);
+  const later = `Next refill: ${when[0].toLowerCase()}${when.slice(1)}.`;
+  if (next.is === "setup") return <GetReady done={next.done} />;
+  if (next.is === "spent") return <Spent />;
+  if (next.is === "empty")
+    return (
+      <Ask icon={OctagonAlert} title="Your treasury is out of USDC" note="The agent can't send refills until you add some.">
+        <Button label="Add USDC" variant="primary" href="#funds/add" />
+      </Ask>
+    );
+  if (next.is === "stopped") {
+    const { note, fix } = next.step;
+    return (
+      <Ask icon={OctagonAlert} title="Refills have stopped" note={`${note}. ${later}`}>
+        {fix && <Button label={fix[0]} variant="primary" href={fix[1]} />}
+      </Ask>
+    );
+  }
+  return <Ask icon={CircleCheck} title="Nothing for you to do" note={`${says} ${later}`} />;
+}
+
+function GetReady({ done }: { done: boolean[] }) {
+  const { state, canAct, refresh } = useTreasury();
+  const { busy, act, trouble } = useAct(refresh);
+  const next = done.indexOf(false), several = state.wallets.length > 1;
+  return (
+    <VStack gap={4}>
+      <VStack gap={2}>
+        <Steps n={next + 2} />
+        <Heading level={3} accessibilityLevel={2}>Get your treasury ready</Heading>
+      </VStack>
+      <Checklist done={done} wallets={state.wallets} body={
+        next === 1 ? (
+          <VStack gap={5} hAlign="start">
+            {state.wallets.filter((w) => !w.approved).map((w, i) => (
               <VStack key={w.domain} gap={2} hAlign="start">
-                {state.wallets.length > 1 && <Heading level={3}>{w.name}</Heading>}
+                {several && <Heading level={3}>{w.name}</Heading>}
                 <WalletAddress wallet={w} />
                 <Button
-                  label={waiting.length === 1 ? "Approve this wallet" : `Approve on ${w.name}`}
-                  variant="primary"
+                  label={several ? `Approve on ${w.name}` : "Approve this wallet"}
+                  variant={i ? "secondary" : "primary"}
+                  isDisabled={!canAct}
                   isLoading={busy}
                   onClick={() => act(() => setApproved(state, true, w), `${w.name} wallet approved.`)}
                 />
@@ -88,307 +114,99 @@ function Next({ step }: { step: "approve" | "fund" }) {
             ))}
             {trouble}
           </VStack>
-        )}
-      </VStack>
-    </Card>
-  );
-}
-
-/** Money left the wallets. The treasury can't see why, so the owner reviews and confirms before recording. */
-function Spent() {
-  const { state, gone } = useTreasury();
-  const stopped = blockedBy(state) === OUTSIDE;
-  return (
-    <Card padding={6}>
-      <HStack justify="between" align="center" gap={4} wrap="wrap">
-        <VStack gap={1} className="spent">
-          <Heading level={2}>
-            Review {exact(gone)} that may have left {state.wallets.length === 1 ? state.wallets[0].name : `your ${walletWords(state)}`}
-          </Heading>
-          <About>
-            This estimate includes bridge fees. Check your records before confirming.{" "}
-            {stopped ? "Refills have stopped at the limit for money outside at once." : "Record it to make room for more refills."}{" "}
-            {state.status.frozen ? "If it wasn't you, keep transfers frozen." : "If it wasn't you, freeze transfers."}
-          </About>
-        </VStack>
-        <Button label="Review spending" variant={stopped ? "primary" : "secondary"} href="#funds/record" />
-      </HStack>
-    </Card>
-  );
-}
-
-function Balances({ hasActions }: { hasActions: boolean }) {
-  const { state } = useTreasury();
-  const { vault } = useSettings();
-  const safe = units(state.balance), held = inWallets(state), remote = held ?? 0n, known = held !== null;
-  const coming = onItsWay(state);
-  const [only, ...others] = state.wallets, several = others.length > 0;
-  const note = !pendingKnown(state) ? "Pending transfers are unavailable. Spending cannot be estimated."
-    : !known ? (several ? "Can't read all of them right now." : `Can't read the ${only.name} balance right now.`)
-    : state.transfers.some((t) => t.status === "undelivered") ? "Circle did not deliver a refill. See Agent below."
-    : coming ? `${usd(coming)} on its way.`
-    : state.status.frozen ? "No refills while transfers are frozen."
-    : !hasApproved(state) ? `No refills until you approve ${several ? "one" : "it"}.`
-    : !safe ? "No refills until you add USDC."
-    : blockedBy(state) ? "Refills are stopped for now."
-    : `Your agent keeps ${several ? "them" : "it"} topped up.`;
-  return (
-    <section className={vault ? "money" : "money plain"} aria-label="Balances">
-      <VStack gap={1}>
-        <Heading level={4} accessibilityLevel={2} color="secondary" weight="normal">Treasury on Stellar</Heading>
-        <Balance value={amount(safe)} />
-        <HStack gap={2} align="center" wrap="wrap"><Local value={safe} /><ConvertButton value={safe} /></HStack>
-        <About>Only your owner key can withdraw it.</About>
-        {hasActions && (
-          <div className="actions">
-            <Button label="Add USDC" href="#funds/add" />
-            <Button label="Withdraw" href="#funds/withdraw" />
-          </div>
-        )}
-      </VStack>
-      {vault && <Vault state={state} />}
-      <VStack gap={1} className="base">
-        <Heading level={4} accessibilityLevel={2} color="secondary" weight="normal">{several ? "Your wallets" : `Your wallet on ${only.name}`}</Heading>
-        <Balance value={known ? amount(remote) : null} />
-        {known && <div className="worth"><Local value={remote} /></div>}
-        <About>{note}</About>
-        {several && (
-          <ul className="wallets">
-            {state.wallets.map((w) => (
-              <li key={w.domain}>
-                <Text>{w.name}</Text>
-                <Text weight="medium" hasTabularNumbers>{w.balance == null ? "Unknown" : usd(units(w.balance))}</Text>
-                {walletNews(w) && <Text type="supporting" color="secondary">{walletNews(w)}</Text>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </VStack>
-      {known && safe + coming + remote > 0n && (
-        <div className="split" aria-hidden="true">
-          {[safe, coming, remote].map((share, i) => share > 0n && (
-            <i key={i} className={["safe", "coming", "out"][i]} style={{ flexGrow: Number(share) }} />
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-const Balance = ({ value }: { value: string | null }) => (
-  <Text as="p" display="block" type="display-2" hasTabularNumbers className="balance">
-    {value ?? "Unknown"}{value && <Text type="large" color="secondary"> USDC</Text>}
-  </Text>
-);
-
-function Agent() {
-  const { state, gone, refresh } = useTreasury();
-  const { busy, act, trouble } = useAct(refresh);
-  const { says, next, blocked } = agentNews(state);
-  const { wallets, transfers: [last] } = state;
-  return (
-    <Card padding={6}>
-      <VStack gap={4} hAlign="start">
-        <Heading level={2}>Agent</Heading>
-        <Text as="p" display="block" type="large" weight="medium" role="status">{says}</Text>
-        <MetadataList label={{ position: "start", width: "7rem" }}>
-          <MetadataListItem label="Last refill">
-            {last ? <Trail of={last} /> : <Text>None yet</Text>}
-          </MetadataListItem>
-          <MetadataListItem label="Next refill">
-            <Text>{next}</Text>
-          </MetadataListItem>
-        </MetadataList>
-        {blocked?.startsWith("a key") && <Button label="Change the agent's key" href="#access" />}
-        {blocked?.includes("limit") && (blocked !== OUTSIDE
-          ? <Button label="Change limits" href="#rules" />
-          : !gone && <Button label="Record spent money" href="#funds/record" />)}
-        {state.network === "local" && <HStack gap={2} wrap="wrap">{wallets.map((w) => {
-          const canSpend = units(w.balance) >= 400_000_000n;
-          return (w.approved || canSpend) && (
-            <Button
-              key={w.domain}
-              label={`Spend 40 USDC${wallets.length > 1 ? ` on ${w.name}` : ""}`}
-              isLoading={busy}
-              isDisabled={!canSpend}
-              tooltip="Only on the local network, to see a refill."
-              onClick={() => act(() => api("demo/spend", { domain: w.domain, amount: 40 }), `Spent 40 USDC from the ${w.name} wallet.`)}
-            />
-          );
-        })}</HStack>}
-        {trouble}
-      </VStack>
-    </Card>
-  );
-}
-
-function Limits() {
-  const { state } = useTreasury();
-  const { ai, wallets } = state;
-  const { policy, usage } = state.status;
-  const exposure = units(usage.exposure), held = inWallets(state), remote = held ?? 0n;
-  const there = remote < exposure ? remote : exposure;
-  const place = state.wallets.length === 1 ? `on ${state.wallets[0].name}` : "in your wallets";
-  return (
-    <Card padding={6}>
-      <VStack gap={4}>
-        <HStack justify="between" align="center" gap={2} wrap="wrap">
-          <Heading level={2}>Agent limits, in USDC</Heading>
-          <Link href="#rules" hasUnderline>Change limits</Link>
-        </HStack>
-        <Meter label="Sent today" used={units(usage.sent_today)} limit={units(policy.per_day)} note="Resets at midnight UTC." />
-        <Meter
-          label="Outside Stellar"
-          used={exposure}
-          limit={units(policy.max_exposure)}
-          note={!exposure ? "Nothing is counted as outside."
-            : held === null ? `Can't tell how much is still ${place}.`
-            : `${there === exposure ? `All of it is ${place}.` : `${amount(there)} of it is ${place}. ${amount(exposure - there)} is spent or on its way.`}${exposure >= units(policy.max_exposure) ? ` Spending stays counted here until you record it.` : ""}`}
-          isGold
-        />
-        <MetadataList label={{ position: "start", width: "7rem" }}>
-          <MetadataListItem label="Refill rule">
-            <VStack>
-              {wallets.map((w) => (
-                <Text key={w.domain}>{wallets.length > 1 && `${w.name}: `}{wallets.length > 1 ? "below" : "Below"} {amount(units(w.floor))}, up to {amount(units(w.target))}</Text>
-              ))}
-            </VStack>
-          </MetadataListItem>
-          <MetadataListItem label="Amount set by">
-            <VStack>
-              <Text>{ai ?? "A fixed rule"}, inside your limits</Text>
-              {ai && <Text type="supporting" color="secondary">{aiNews(state)}</Text>}
-            </VStack>
-          </MetadataListItem>
-        </MetadataList>
-      </VStack>
-    </Card>
-  );
-}
-
-function Meter({ label, used, limit, note, isGold }: { label: string; used: bigint; limit: bigint; note: string; isGold?: boolean }) {
-  const full = used >= limit;
-  return (
-    <VStack gap={1}>
-      <ProgressBar
-        label={label}
-        value={full ? 1 : Number((used * 1000n) / limit) / 1000}
-        max={1}
-        variant={full ? "error" : isGold ? "warning" : "neutral"}
-        hasValueLabel
-        formatValueLabel={() => `${amount(used)} of ${amount(limit)}`}
-      />
-      <Text type="supporting" color="secondary">{full ? "Limit reached." : `${amount(limit - used)} left.`} {note}</Text>
+        ) : next === 2 ? <AddUsdc /> : <Text role="status">{agentNews(state).says}</Text>
+      } />
     </VStack>
   );
 }
 
-const TRAIL: Record<ReturnType<typeof trail>[number]["is"], StatusDotVariant> = { done: "success", now: "warning", bad: "error", next: "neutral" };
-/** The last refill step by step, also when it failed. */
-const Trail = ({ of: t }: { of: Transfer }) => (
-  <VStack gap={2}>
-    <Text>{usd(units(t.amount))}, <When at={t.at} /></Text>
-    <ol className="trail">
-      {trail(t).map(({ words, is }) => (
-        <li key={words} aria-current={is === "now" ? "step" : undefined}>
-          <span aria-hidden="true"><StatusDot variant={TRAIL[is]} label="" isPulsing={is === "now"} /></span>
-          <Text type="supporting" color={is === "next" ? "secondary" : "primary"}>{words}</Text>
-        </li>
-      ))}
-    </ol>
-    <Text type="supporting" color="secondary">{why(t)} Transaction <Tx hash={t.hash} isSmall /></Text>
-  </VStack>
-);
-
-// ---------- transfers ----------
-
-const STATUS: Record<string, [words: string, look: StatusDotVariant]> = {
-  sending: ["Sending", "neutral"],
-  burned: ["On its way to", "warning"],
-  undelivered: ["Left Stellar, but Circle did not deliver it", "error"],
-  arrived: ["Arrived on", "success"],
-  failed: ["Failed, nothing moved", "error"],
-};
-const Status = ({ of: { status, domain } }: { of: Transfer }) => {
-  const [words, look] = STATUS[status] ?? [status, "neutral"];
+/** Money left the wallets. The treasury can't see why, so the owner checks the amount before recording it. */
+function Spent() {
+  const { state, gone, canAct, refresh } = useTreasury();
+  const { busy, act, trouble } = useAct(refresh);
+  const { frozen } = state.status;
   return (
-    <HStack gap={2} align="center">
-      <span aria-hidden="true"><StatusDot variant={look} label="" isPulsing={status === "sending" || status === "burned"} /></span>
-      <Text>{/ (to|on)$/.test(words) ? `${words} ${chainOf(domain).name}` : words}</Text>
-    </HStack>
+    <Ask
+      icon={ReceiptText}
+      title={`Did you spend ${exact(gone)}${state.wallets.length === 1 ? ` on ${state.wallets[0].name}` : ""}?`}
+      note={`About this much has left your ${walletWords(state)}, bridge fees included. ${blockedBy(state) === OUTSIDE ? "Refills have stopped until you record it." : "Record it to make room for more refills."} ${frozen ? "If it wasn't you, keep transfers frozen." : "If it wasn't you, freeze transfers."}`}
+      trouble={trouble}
+    >
+      <Button label="Yes, review and record" variant="primary" href="#funds/record" />
+      {!frozen && <Button label="No, freeze transfers" isDisabled={!canAct} isLoading={busy} onClick={() => act(() => setFrozen(state, true), "Transfers frozen.")} />}
+    </Ask>
   );
-};
-export const When = ({ at, isSmall }: { at: number; isSmall?: boolean }) => (
-  <Timestamp
-    value={new Date(at).toISOString()}
-    format={useSettings().exactTimes ? "date_time" : "auto"}
-    type={isSmall ? "supporting" : "body"}
-    isLive
-  />
-);
-/** The fixed rule's own words need no name next to them. What a model wrote does. */
-const why = (t: Transfer) => t.by === "ai" ? `AI model: ${t.why}`
-  : `${friendly(t.why).replace(/^(\w+) has/, "$1 had").replace("; capped by", ". Capped by")}.`;
-export const Tx = ({ hash, isSmall }: { hash: string; isSmall?: boolean }) => {
-  const type = isSmall ? "supporting" : "body";
-  const short = `${hash.slice(0, 6)}…${hash.slice(-6)}`;
-  return useTreasury().state.network === "testnet"
-    ? <Link href={`https://stellar.expert/explorer/testnet/tx/${hash}`} type={type} isExternalLink hasUnderline className="hash">{short}</Link>
-    : <Text type={type} color="secondary" className="hash">{short}</Text>;
-};
+}
 
-const COLUMNS: TableColumn<Transfer>[] = [
-  { key: "amount", header: "Amount", renderCell: (t) => <Text weight="semibold" hasTabularNumbers>{usd(units(t.amount))}</Text> },
-  { key: "status", header: "Status", width: proportional(1.3), renderCell: (t) => <Status of={t} /> },
-  { key: "why", header: "Reason", width: proportional(2.4), renderCell: (t) => <Text color="secondary">{why(t)}</Text> },
-  { key: "at", header: "Time", width: proportional(0.9), renderCell: (t) => <When at={t.at} /> },
-  { key: "hash", header: "Transaction", renderCell: (t) => <Tx hash={t.hash} /> },
-];
+// ---------- accounts ----------
 
-function Transfers() {
+/** Every part of the total, so the numbers here add up to it. */
+function Accounts() {
   const { state } = useTreasury();
-  const { transfers, wallets } = state;
-  const where = wallets.length === 1 && transfers.every((t) => t.domain === wallets[0].domain) ? ` to ${wallets[0].name}` : "";
+  const coming = onItsWay(state);
+  const going = CHAINS.filter((c) => state.transfers.some((t) => t.domain === c.domain && onItsWay({ transfers: [t] }))).map((c) => c.name);
+  const account = (icon: LucideIcon, kind: string, name: string, note: ReactNode, value: bigint | null) => (
+    <div key={name} className={`row account-row ${kind}`}>
+      <span className="bubble"><Icon icon={icon} size="sm" /></span>
+      <div>
+        <Text weight="medium" display="block">{name}</Text>
+        <Text type="supporting" color="secondary" display="block">{note}</Text>
+      </div>
+      <Text weight="semibold" hasTabularNumbers>{value === null ? "Unknown" : amount(value)}</Text>
+    </div>
+  );
   return (
-    <Card padding={6}><VStack gap={3}>
-      {/* The server sends the last 20. */}
-      <Heading level={2}>{transfers.length < 20 ? "Transfers" : "Last 20 transfers"}{where}</Heading>
-      {!transfers.length ? (
-        <EmptyState
-          title="No transfers yet"
-          description={hasApproved(state)
-            ? `When ${wallets.length === 1 ? `your ${walletWords(state)}` : "a wallet"} runs low, the refill shows up here.`
-            : `Approve ${wallets.length === 1 ? `your ${walletWords(state)}` : "a wallet"} and the agent can start.`}
-          isCompact
-        />
-      ) : (
-        <>
-          <div className="wide"><Table data={transfers} columns={COLUMNS} idKey="hash" /></div>
-          <div className="narrow">
-            <List hasDividers edge="flush">
-              {transfers.map((t) => (
-                <ListItem
-                  key={t.hash}
-                  label={
-                    <HStack justify="between" align="center" gap={3}>
-                      <Text weight="semibold" hasTabularNumbers>{usd(units(t.amount))}</Text>
-                      <When at={t.at} isSmall />
-                    </HStack>
-                  }
-                  description={
-                    <VStack gap={1}>
-                      <HStack justify="between" align="center" gap={3}>
-                        <Status of={t} />
-                        <Tx hash={t.hash} isSmall />
-                      </HStack>
-                      <Text type="supporting" color="secondary">{why(t)}</Text>
-                    </VStack>
-                  }
-                />
-              ))}
-            </List>
-          </div>
-        </>
-      )}
-    </VStack></Card>
+    <section className="group">
+      <Heading level={2}>Accounts</Heading>
+      <div className="accounts">
+        {account(Landmark, "safe", "Treasury", "Quantum-safe", units(state.balance))}
+        {coming > 0n && account(ArrowLeftRight, "coming", "On its way", going.length ? `To ${both(going)}` : "To your wallets", coming)}
+        {state.wallets.map((w) => account(Wallet, "out", `${w.name} wallet`,
+          // What is on its way has a row of its own. The checklist asks for the first approval.
+          !w.approved && hasApproved(state) ? <>Not approved. <Link href="#agent/limits" type="supporting" hasUnderline>Approve it</Link></>
+            : walletNews({ ...w, onTheWay: "0" }) ?? `On ${w.name}`,
+          w.balance == null ? null : units(w.balance)))}
+        {state.purse !== undefined && account(WalletCards, "purse", "Agent's purse", state.purse ? "For services on the web" : "Can't read it right now", state.purse && units(state.purse.balance))}
+      </div>
+    </section>
+  );
+}
+
+// ---------- two ways to read more ----------
+
+const CardLink = ({ icon, title, href, value, unit, children }: { icon: LucideIcon; title: string; href: string; value: string; unit?: string; children: ReactNode }) => (
+  <a className="card" href={href}>
+    <span className="card-title"><Icon icon={icon} size="sm" /><Text weight="medium">{title}</Text><Icon icon={ChevronRight} size="sm" color="secondary" /></span>
+    <Text type="large" weight="semibold" display="block" hasTabularNumbers>{value}{unit && <Text color="secondary"> {unit}</Text>}</Text>
+    <Text type="supporting" color="secondary" display="block">{children}</Text>
+  </a>
+);
+
+function Cards() {
+  const { state } = useTreasury();
+  const { last } = agentNews(state);
+  const { usage, policy } = state.status, { wallets: [wallet, ...others] } = state;
+  return (
+    <div className="cards">
+      <CardLink icon={Bot} title="Last refill" href="#agent" value={last ? amount(units(last.amount)) : "None yet"} unit={last && "USDC"}>
+        {last ? <When at={last.at} isSmall /> : others.length ? "When a wallet runs low" : `When ${wallet.name} drops below ${amount(units(wallet.floor))} USDC`}
+      </CardLink>
+      <CardLink icon={Gauge} title="Sent today" href="#agent/limits" value={amount(units(usage.sent_today))} unit={`of ${amount(units(policy.per_day))} USDC`}>
+        Your daily limit. Resets at midnight UTC
+      </CardLink>
+    </div>
+  );
+}
+
+function Recent() {
+  const { money, list } = useHistory();
+  return (
+    <VStack gap={3} as="section">
+      <HStack justify="between" align="center" gap={3}>
+        <Heading level={2}>Recent transactions</Heading>
+        {list.length > 0 && <Link href="#transactions" hasUnderline>View all</Link>}
+      </HStack>
+      {list.length ? <Entries list={list.slice(0, 5)} isShort /> : money && <Nothing />}
+    </VStack>
   );
 }

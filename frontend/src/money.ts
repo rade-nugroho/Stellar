@@ -1,7 +1,7 @@
 // The treasury's money over time, and what it is worth in other currencies.
 import { useEffect, useSyncExternalStore } from "react";
 import { useSettings } from "./settings.ts";
-import { api, units } from "./treasury.ts";
+import { api, units, type Purse, type Transfer } from "./treasury.ts";
 
 /** USDC that went in or out, as the server read it from the chain. */
 export type Movement = {
@@ -47,14 +47,50 @@ function shared<T>(path: string, every: number) {
   return { ask, use: () => useSyncExternalStore(watch, () => value) };
 }
 
-const history = shared<Money>("money", 10_000);
+const ledger = shared<Money>("money", 10_000);
 /** Asks again at once when the balance on screen has moved. */
 export function useMoney(balance: string | undefined) {
-  const money = history.use();
+  const money = ledger.use();
   useEffect(() => {
-    if (money && money.balance !== balance) void history.ask();
+    if (money && money.balance !== balance) void ledger.ask();
   }, [balance]);
   return money;
+}
+
+/** What the agent bought from its purse. It never went through the treasury, so the server's list does not have it. */
+export const bought = (purse?: Purse | null): Movement[] => (purse?.payments ?? []).filter((p) => p.status === "paid").map((p) => (
+  { id: `paid ${p.at} ${p.url}`, hash: p.hash ?? "", at: p.at, amount: p.amount, out: true, other: p.payTo, paid: p.url }
+));
+
+export type Entry = {
+  id: string;
+  hash: string;
+  at: number;
+  amount: string;
+  /** fund and unfund: between the treasury and the agent's purse. pay: out of that purse. */
+  kind: "in" | "out" | "refill" | "fund" | "unfund" | "pay";
+  other: string | null;
+  /** The number of the chain that a refill went to. */
+  domain?: number;
+  /** The web address the agent bought from. */
+  paid?: string;
+  /** What the server knows about a refill: how far it got, and why it was sent. */
+  refill?: Transfer;
+};
+/** Everything that moved, the newest first. A refill that is still leaving, or failed, is not on the chain but belongs here too. */
+export function history(money: Pick<Money, "list"> | undefined, transfers: Transfer[], purse?: Purse | null): Entry[] {
+  const known = new Map(transfers.map((t) => [t.hash, t]));
+  const list: Entry[] = [...(money?.list ?? []), ...bought(purse)].map((m) => {
+    const refill = known.get(m.hash);
+    known.delete(m.hash);
+    return {
+      id: m.id, hash: m.hash, at: m.at, amount: m.amount, other: m.other, refill, domain: m.refill ?? refill?.domain, paid: m.paid,
+      kind: m.paid ? "pay" : m.refill !== undefined || refill ? "refill"
+        : purse && m.other === purse.address ? (m.out ? "fund" : "unfund") : m.out ? "out" : "in",
+    };
+  });
+  for (const t of known.values()) list.push({ id: `refill ${t.hash || t.at}`, hash: t.hash, at: t.at, amount: t.amount, other: null, kind: "refill", refill: t, domain: t.domain });
+  return list.sort((a, b) => b.at - a.at);
 }
 
 export type Point = { at: number; balance: bigint; move?: Movement };
