@@ -88,7 +88,7 @@ export const developers: Record<string, Page> = {
           <P>Docker builds everything and runs it. The first start downloads several gigabytes.</P>
           <Code label="Terminal">{`git clone ${REPO}.git\ncd tyche\ndocker compose up --build`}</Code>
           <P>
-            Then open <C>http://127.0.0.1:4000/dashboard</C> and sign up with the setup code that the server printed.{" "}
+            Then open the link that the server printed, and sign up. It fills in the setup code.{" "}
             <C>docker compose logs app</C> shows it again. If port 4000 is taken, put <C>PORT=4001</C> in front. To start
             over, run <C>docker compose down</C>.
           </P>
@@ -107,7 +107,7 @@ export const developers: Record<string, Page> = {
         <>
           <Code label="Terminal">{`git clone ${REPO}.git\ncd tyche\nnpm run demo`}</Code>
           <P>
-            Open <C>http://127.0.0.1:4000/dashboard</C>, sign up with the setup code from the terminal and create the treasury, with the signer app or with a key in the
+            Open the link in the terminal, which fills in the setup code, sign up and create the treasury, with the signer app or with a key in the
             browser. It starts with 1,000 USDC of test money. To start over, stop the server and delete{" "}
             <C>.local/local.json</C>.
           </P>
@@ -117,7 +117,7 @@ export const developers: Record<string, Page> = {
         <>
           <P>
             Set <C>SUPABASE_AUTH_URL</C> and <C>SUPABASE_SERVICE_KEY</C>, and Supabase Auth keeps the people who share this
-            server. The code in the server's log then makes the first admin. Admins invite others on the Access page and
+            server. The link in the server's log then makes the first admin. Admins invite others on the Access page and
             hand over a link that works once. Admins can ask the owner for changes, and viewers only look. Moving money
             out of the treasury still takes the owner key.
           </P>
@@ -129,7 +129,7 @@ export const developers: Record<string, Page> = {
           <P>In a team, an admin makes a link for a new password on the Access page. With one account it takes the server's files.</P>
           <P>
             Whoever controls the server's files can do this. Stop the server, delete the account's file and start the
-            server again. It prints a new setup code for signing up. The treasury, the agent and your owner key stay as
+            server again. It prints a new link for signing up. The treasury, the agent and your owner key stay as
             they are, and every open session ends.
           </P>
           <Code label="Terminal">rm .local/local-account.json    # on testnet: .local/testnet-account.json</Code>

@@ -20,7 +20,7 @@ type Field = "code" | "name" | "password" | "next" | "again";
 type Form = { path: string; button: string; done?: string; fields: [name: Field, label: string, autoComplete: string, hint?: string][] };
 const FORMS = {
   up: { path: "sign-up", button: "Create account", fields: [
-    ["code", "Setup code", "off", "The server printed it when it started. Look in its terminal or log."],
+    ["code", "Setup code", "off", "The server printed it when it started, with a link that fills it in. Look in its terminal or log."],
     ["name", "Name", "username"],
     ["next", "Password", "new-password", `At least ${SHORTEST} characters. A few random words work well.`],
     ["again", "Password again", "new-password"],
@@ -44,13 +44,13 @@ const FORMS = {
   disconnect: { path: "wallet/unlink", button: "Disconnect", done: "Wallet disconnected. Every other browser is signed out.", fields: [["password", "Your password", "current-password"]] },
 } satisfies Record<string, Form>;
 
-/** In a team the name is an email address. `token` comes from the link that opened the page. */
-function useForm(ask: keyof typeof FORMS, refresh: () => Promise<void>, { onDone, isTeam, token }: { onDone?: () => void; isTeam?: boolean; token?: string } = {}) {
+/** In a team the name is an email address. `token` and `code` come from the link that opened the page. */
+function useForm(ask: keyof typeof FORMS, refresh: () => Promise<void>, { onDone, isTeam, token, code: given }: { onDone?: () => void; isTeam?: boolean; token?: string; code?: string } = {}) {
   const { path, button, done, fields: all }: Form = FORMS[ask];
   const fields = all.map((field): Form["fields"][number] => (isTeam && field[0] === "name" ? ["name", "Email", "username"] : field));
   const { busy, act, trouble } = useAct(refresh);
   const form = useRef<HTMLFormElement>(null);
-  const [typed, setTyped] = useState<Partial<Record<Field, string>>>({});
+  const [typed, setTyped] = useState<Partial<Record<Field, string>>>({ code: given });
   const [wrong, setWrong] = useState<Partial<Record<Field, string>>>({});
   const [isRefused, setRefused] = useState(false); // shown at the field instead of below
   const show = (problems: typeof wrong) => {
@@ -113,8 +113,8 @@ function useForm(ask: keyof typeof FORMS, refresh: () => Promise<void>, { onDone
 }
 
 /** What someone without a session sees. The first person signs up, and after that there is only signing in. */
-export function SignedOut({ isNew, isTeam, isExpired, refresh }: { isNew: boolean; isTeam: boolean; isExpired: boolean; refresh: () => Promise<void> }) {
-  const { form, submit, inputs, send, trouble, byWallet, busy } = useForm(isNew ? "up" : "in", refresh, { isTeam });
+export function SignedOut({ isNew, isTeam, isExpired, code, refresh }: { isNew: boolean; isTeam: boolean; isExpired: boolean; code?: string; refresh: () => Promise<void> }) {
+  const { form, submit, inputs, send, trouble, byWallet, busy } = useForm(isNew ? "up" : "in", refresh, { isTeam, code });
   return (
     <Card padding={6} className="door">
       <form className="form" ref={form} onSubmit={submit} noValidate>

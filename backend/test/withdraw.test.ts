@@ -254,7 +254,7 @@ after(() => {
   app.kill("SIGKILL");
   rpc.close();
   others.close();
-  rmSync(join(folder, `${network}.json`));
+  for (const end of [".json", "-activity.jsonl", "-setup-code"]) rmSync(join(folder, `${network}${end}`), { force: true });
 });
 
 /** Always a new signature, like the dashboard and like an app that was restarted. */

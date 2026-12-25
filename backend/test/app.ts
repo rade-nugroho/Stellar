@@ -64,11 +64,13 @@ export class App {
     }));
   }
   file = (end = "") => join(folder, `${this.network}${end}.json`);
+  /** Holds the setup code until someone signs up. */
+  get setup() { return join(folder, `${this.network}-setup-code`); }
   /** Who did what, as the server wrote it down. */
   activity = (): any[] => readFileSync(this.file("-activity") + "l", "utf8").trim().split("\n").map((line) => JSON.parse(line));
   clean() {
     this.process.kill("SIGKILL");
-    for (const end of [".json", "-account.json", "-activity.jsonl"]) rmSync(join(folder, `${this.network}${end}`), { force: true });
+    for (const end of [".json", "-account.json", "-activity.jsonl", "-setup-code"]) rmSync(join(folder, `${this.network}${end}`), { force: true });
   }
 
   async start() {
@@ -115,6 +117,11 @@ export class App {
     this.process.once("message", (used) => done(used as number));
     this.process.send(ms);
   });
+  /** The server prints its code just after it opens. */
+  async printed() {
+    for (let i = 0; i < 500 && !this.code(); i++) await new Promise((done) => setTimeout(done, 10));
+    return this.code();
+  }
   code = () => this.said.match(/one-time code: ([0-9a-f-]+)/)?.[1];
 
   ask(route: string, body: unknown = {}, headers: Headers = {}) {
